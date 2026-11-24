@@ -21,6 +21,7 @@ final class TweetFilterSettingsViewModelTests: XCTestCase {
 
         XCTAssertTrue(subject.filteringEnabled)
         XCTAssertEqual(subject.selectedCategories, [.goods])
+        XCTAssertTrue(subject.accounts.isEmpty)
         XCTAssertNil(subject.errorMessage)
     }
 
@@ -72,18 +73,103 @@ final class TweetFilterSettingsViewModelTests: XCTestCase {
             TweetFilterSettings(filteringEnabled: true, categories: [.goods])
         )
     }
+
+    func testLoadPublishesAccountSettings() async {
+        let account = TweetFilterAccountSettings(
+            authorHandle: "official",
+            authorDisplayName: "公式アカウント",
+            profileImageUrl: nil,
+            filteringEnabled: true,
+            categories: [.goods],
+            isOverridden: true
+        )
+        let client = TweetFilterSettingsClientSpy(
+            fetchResult: .success(
+                TweetFilterSettings(
+                    filteringEnabled: false,
+                    categories: TweetFilterCategory.allCases
+                )
+            ),
+            fetchAccountsResult: .success([account])
+        )
+        let subject = TweetFilterSettingsViewModel(client: client)
+
+        await subject.load(
+            serverURL: URL(string: "https://example.com")!,
+            authToken: "token"
+        )
+
+        XCTAssertEqual(subject.accounts, [account])
+    }
+
+    func testSaveAccountUpdatesOnlyTheSelectedAccount() async {
+        let account = TweetFilterAccountSettings(
+            authorHandle: "official",
+            authorDisplayName: "公式アカウント",
+            profileImageUrl: nil,
+            filteringEnabled: false,
+            categories: TweetFilterCategory.allCases,
+            isOverridden: false
+        )
+        let client = TweetFilterSettingsClientSpy(
+            fetchResult: .success(
+                TweetFilterSettings(
+                    filteringEnabled: false,
+                    categories: TweetFilterCategory.allCases
+                )
+            ),
+            fetchAccountsResult: .success([account])
+        )
+        let subject = TweetFilterSettingsViewModel(client: client)
+        await subject.load(
+            serverURL: URL(string: "https://example.com")!,
+            authToken: "token"
+        )
+
+        let saved = await subject.saveAccount(
+            authorHandle: "official",
+            filteringEnabled: true,
+            selectedCategories: [.goods],
+            serverURL: URL(string: "https://example.com")!,
+            authToken: "token"
+        )
+
+        XCTAssertTrue(saved)
+        XCTAssertEqual(client.savedAccountHandle, "official")
+        XCTAssertEqual(
+            client.savedAccountSettings,
+            TweetFilterSettings(filteringEnabled: true, categories: [.goods])
+        )
+        XCTAssertEqual(subject.accounts.first?.categories, [.goods])
+        XCTAssertEqual(subject.accounts.first?.isOverridden, true)
+    }
 }
 
 private final class TweetFilterSettingsClientSpy: TweetFilterSettingsClientProtocol, @unchecked Sendable {
     var fetchResult: Result<TweetFilterSettings, Error>
+    var fetchAccountsResult: Result<[TweetFilterAccountSettings], Error>
     var savedSettings: TweetFilterSettings?
+    var savedAccountHandle: String?
+    var savedAccountSettings: TweetFilterSettings?
+    var accountResetHandler: ((String) -> Void)?
 
-    init(fetchResult: Result<TweetFilterSettings, Error>) {
+    init(
+        fetchResult: Result<TweetFilterSettings, Error>,
+        fetchAccountsResult: Result<[TweetFilterAccountSettings], Error> = .success([])
+    ) {
         self.fetchResult = fetchResult
+        self.fetchAccountsResult = fetchAccountsResult
     }
 
     func fetch(baseURL: URL, authToken: String) async throws -> TweetFilterSettings {
         try fetchResult.get()
+    }
+
+    func fetchAccounts(
+        baseURL: URL,
+        authToken: String
+    ) async throws -> [TweetFilterAccountSettings] {
+        try fetchAccountsResult.get()
     }
 
     func save(
@@ -93,5 +179,24 @@ private final class TweetFilterSettingsClientSpy: TweetFilterSettingsClientProto
     ) async throws -> TweetFilterSettings {
         savedSettings = settings
         return settings
+    }
+
+    func saveAccount(
+        authorHandle: String,
+        settings: TweetFilterSettings,
+        baseURL: URL,
+        authToken: String
+    ) async throws -> TweetFilterSettings {
+        savedAccountHandle = authorHandle
+        savedAccountSettings = settings
+        return settings
+    }
+
+    func resetAccount(
+        authorHandle: String,
+        baseURL: URL,
+        authToken: String
+    ) async throws {
+        accountResetHandler?(authorHandle)
     }
 }

@@ -62,7 +62,20 @@ export class TweetContentService {
       return { status: 'ignored', reason: 'not_a_tweet_notification' };
     }
 
-    const settings = await this.filterSettings.findConfigured(userId);
+    const receivedAt = new Date();
+    if (reference.authorHandle) {
+      await this.repository.saveSourceAccount(
+        userId,
+        reference.authorHandle,
+        authorDisplayName,
+        receivedAt,
+      );
+    }
+
+    const settings = await this.filterSettings.findEffective(
+      userId,
+      reference.authorHandle,
+    );
     if (settings?.filteringEnabled) {
       const matchedCategories = this.classifier.classify(
         `${authorDisplayName}\n${text}`,
@@ -87,7 +100,7 @@ export class TweetContentService {
       sourceTag:
         this.nonEmpty(payload.data?.tag) ?? this.nonEmpty(payload.tag) ?? null,
       notifiedAt: this.parseTimestamp(payload.timestamp),
-      receivedAt: new Date(),
+      receivedAt,
     };
 
     const saved = await this.repository.save(
@@ -116,19 +129,28 @@ export class TweetContentService {
     userId: string,
     limit: number,
   ): Promise<StoredTweetContent[]> {
-    const settings = await this.filterSettings.findConfigured(userId);
-    const repositoryLimit = settings?.filteringEnabled ? 100 : limit;
+    const rules = await this.filterSettings.getRuleSet(userId);
+    const hasEnabledFilters =
+      rules.defaultSettings.filteringEnabled ||
+      [...rules.accountOverrides.values()].some(
+        (settings) => settings.filteringEnabled,
+      );
+    const repositoryLimit = hasEnabledFilters ? 100 : limit;
     const tweets = await this.repository.findLatest(userId, repositoryLimit);
-    const filteredTweets = settings?.filteringEnabled
-      ? tweets.filter((tweet) => {
-          const categories = this.classifier.classify(
-            `${tweet.authorDisplayName}\n${tweet.text}`,
-          );
-          return categories.some((category) =>
-            settings.categories.includes(category),
-          );
-        })
-      : tweets;
+    const filteredTweets = tweets.filter((tweet) => {
+      const handle = tweet.authorHandle?.toLowerCase();
+      const settings =
+        (handle ? rules.accountOverrides.get(handle) : undefined) ??
+        rules.defaultSettings;
+      if (!settings.filteringEnabled) return true;
+
+      const categories = this.classifier.classify(
+        `${tweet.authorDisplayName}\n${tweet.text}`,
+      );
+      return categories.some((category) =>
+        settings.categories.includes(category),
+      );
+    });
     return filteredTweets.slice(0, limit).map(serializeTweetContent);
   }
 

@@ -30,10 +30,16 @@ describe('AppController (e2e)', () => {
   const disconnect = vi.fn();
   const verifyWebhookRoute = vi.fn();
   const saveTweet = vi.fn();
+  const saveSourceAccount = vi.fn();
   const findLatestTweets = vi.fn();
   const getXProfile = vi.fn();
   const findFilterSettings = vi.fn();
   const saveFilterSettings = vi.fn();
+  const findAccountFilterSettings = vi.fn();
+  const findAccountFilterOverrides = vi.fn();
+  const listFilterAccounts = vi.fn();
+  const saveAccountFilterSettings = vi.fn();
+  const deleteAccountFilterSettings = vi.fn();
   const authSession = {
     token: authToken,
     expiresAt: '2026-12-01T00:00:00.000Z',
@@ -75,11 +81,23 @@ describe('AppController (e2e)', () => {
         verifyWebhookRoute,
       })
       .overrideProvider(TweetContentRepository)
-      .useValue({ save: saveTweet, findLatest: findLatestTweets })
+      .useValue({
+        saveSourceAccount,
+        save: saveTweet,
+        findLatest: findLatestTweets,
+      })
       .overrideProvider(XProfileService)
       .useValue({ getByUsername: getXProfile })
       .overrideProvider(TweetFilterSettingsRepository)
-      .useValue({ find: findFilterSettings, save: saveFilterSettings })
+      .useValue({
+        find: findFilterSettings,
+        save: saveFilterSettings,
+        findAccount: findAccountFilterSettings,
+        findAccountOverrides: findAccountFilterOverrides,
+        listAccounts: listFilterAccounts,
+        saveAccount: saveAccountFilterSettings,
+        deleteAccount: deleteAccountFilterSettings,
+      })
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -90,21 +108,35 @@ describe('AppController (e2e)', () => {
     disconnect.mockReset();
     verifyWebhookRoute.mockReset();
     saveTweet.mockReset();
+    saveSourceAccount.mockReset();
     findLatestTweets.mockReset();
     getXProfile.mockReset();
     findFilterSettings.mockReset();
     saveFilterSettings.mockReset();
+    findAccountFilterSettings.mockReset();
+    findAccountFilterOverrides.mockReset();
+    listFilterAccounts.mockReset();
+    saveAccountFilterSettings.mockReset();
+    deleteAccountFilterSettings.mockReset();
     saveTweet.mockImplementation(
       async (_userId: string, tweet: TweetContent) => ({
         duplicate: false,
         tweet,
       }),
     );
+    saveSourceAccount.mockResolvedValue(undefined);
     findLatestTweets.mockResolvedValue([]);
     findFilterSettings.mockResolvedValue(null);
+    findAccountFilterSettings.mockResolvedValue(null);
+    findAccountFilterOverrides.mockResolvedValue(new Map());
+    listFilterAccounts.mockResolvedValue([]);
     saveFilterSettings.mockImplementation(
       async (_userId, settings) => settings,
     );
+    saveAccountFilterSettings.mockImplementation(
+      async (_userId, _authorHandle, settings) => settings,
+    );
+    deleteAccountFilterSettings.mockResolvedValue(undefined);
     getXProfile.mockResolvedValue({
       status: 'cached',
       profile: {
@@ -242,6 +274,59 @@ describe('AppController (e2e)', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send({ filteringEnabled: true, categories: ['sports'] })
       .expect(400));
+
+  it('/tweet-filter-settings/accounts rejects an invalid X handle', () =>
+    request(app.getHttpServer())
+      .put('/tweet-filter-settings/accounts/invalid-handle')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ filteringEnabled: true, categories: ['goods'] })
+      .expect(400));
+
+  it('/tweet-filter-settings/accounts manages account overrides', async () => {
+    listFilterAccounts.mockResolvedValueOnce([
+      {
+        authorHandle: 'official',
+        authorDisplayName: '公式アカウント',
+        profileImageUrl: null,
+        settings: null,
+      },
+    ]);
+    await request(app.getHttpServer())
+      .get('/tweet-filter-settings/accounts')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect([
+        {
+          authorHandle: 'official',
+          authorDisplayName: '公式アカウント',
+          profileImageUrl: null,
+          filteringEnabled: false,
+          categories: ['live_ticket', 'goods'],
+          isOverridden: false,
+        },
+      ]);
+
+    await request(app.getHttpServer())
+      .put('/tweet-filter-settings/accounts/Official')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ filteringEnabled: true, categories: ['goods'] })
+      .expect(200)
+      .expect({ filteringEnabled: true, categories: ['goods'] });
+    expect(saveAccountFilterSettings).toHaveBeenCalledWith(
+      user.id,
+      'official',
+      { filteringEnabled: true, categories: ['goods'] },
+    );
+
+    await request(app.getHttpServer())
+      .delete('/tweet-filter-settings/accounts/official')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(204);
+    expect(deleteAccountFilterSettings).toHaveBeenCalledWith(
+      user.id,
+      'official',
+    );
+  });
 
   it('/tweets returns only the current user content', async () => {
     findLatestTweets.mockResolvedValueOnce([

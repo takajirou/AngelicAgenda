@@ -25,3 +25,14 @@ struct TweetFilterSettings: Codable, Equatable, Sendable {
     var filteringEnabled: Bool
     var categories: [TweetFilterCategory]
 }
+
+struct TweetFilterAccountSettings: Codable, Equatable, Identifiable, Sendable {
+    let authorHandle: String
+    let authorDisplayName: String
+    let profileImageUrl: URL?
+    var filteringEnabled: Bool
+    var categories: [TweetFilterCategory]
+    var isOverridden: Bool
+
+    var id: String { authorHandle }
+}

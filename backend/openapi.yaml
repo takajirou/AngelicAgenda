@@ -150,6 +150,48 @@ paths:
               schema: { $ref: '#/components/schemas/TweetFilterSettings' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /tweet-filter-settings/accounts:
+    get:
+      summary: 受信済み発信元のアカウント別絞り込み設定を取得
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 発信元アカウントと有効な設定。個別設定がなければ既定設定を含む
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TweetFilterAccountSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /tweet-filter-settings/accounts/{authorHandle}:
+    parameters:
+      - name: authorHandle
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[A-Za-z0-9_]{1,15}$' }
+    put:
+      summary: 発信元アカウントの個別絞り込み設定を保存
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TweetFilterSettings' }
+      responses:
+        '200':
+          description: 更新後の個別設定
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TweetFilterSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      summary: 発信元アカウントの個別設定を削除して既定設定へ戻す
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: 個別設定を削除 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -197,6 +239,32 @@ components:
           items:
             type: string
             enum: [live_ticket, goods]
+    TweetFilterAccountSettings:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          authorHandle,
+          authorDisplayName,
+          profileImageUrl,
+          filteringEnabled,
+          categories,
+          isOverridden,
+        ]
+      properties:
+        authorHandle: { type: string, pattern: '^[a-z0-9_]{1,15}$' }
+        authorDisplayName: { type: string }
+        profileImageUrl: { type: [string, 'null'], format: uri }
+        filteringEnabled: { type: boolean }
+        categories:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items:
+            type: string
+            enum: [live_ticket, goods]
+        isOverridden: { type: boolean }
     TweetContent:
       type: object
       additionalProperties: false

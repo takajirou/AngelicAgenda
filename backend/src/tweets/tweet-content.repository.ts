@@ -6,6 +6,13 @@ export interface SaveTweetContentResult {
 }
 
 export abstract class TweetContentRepository {
+  abstract saveSourceAccount(
+    userId: string,
+    authorHandle: string,
+    authorDisplayName: string,
+    lastSeenAt: Date,
+  ): Promise<void>;
+
   abstract save(
     userId: string,
     tweet: TweetContent,

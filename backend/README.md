@@ -31,7 +31,7 @@ NestJS、PostgreSQL、Angelic-Angelを組み合わせたマルチユーザーAPI
 2. Bearerトークン付きで`POST /integrations/angelic-angel/session`を呼び、本人のX Cookieを登録する
 3. Angelic-Angelが`data.type`が`tweet`の通知だけを`POST /webhooks/x/{userId}/{signature}`へ転送する
 4. `GET /tweets?limit=50`で本人の保存ポストだけを取得する
-5. `PUT /tweet-filter-settings`でライブチケットやグッズ告知の絞り込みを設定する
+5. `PUT /tweet-filter-settings`で既定の絞り込みを設定し、`GET /tweet-filter-settings/accounts`から発信元ごとの設定を管理する
 6. `DELETE /integrations/angelic-angel/session`でX連携を解除する
 7. `DELETE /auth/account`でアカウントと関連データを削除する
 
@@ -69,6 +69,8 @@ X Web Pushのうち、ツイート以外（メンションなど）の通知はA
 
 ## ツイートの絞り込み
 
-ユーザーは`live_ticket`（ライブチケット）と`goods`（グッズ告知）を選択できます。絞り込みを有効にすると、本文と発信元名を正規化し、カテゴリごとの「対象語」と「申込・販売などの行動語」が両方含まれるツイートだけを保存します。設定がない場合と絞り込みが無効な場合は、従来どおりすべてのツイートを保存します。
+ユーザーは`live_ticket`（ライブチケット）と`goods`（グッズ告知）を選択できます。全アカウント共通の既定設定に加え、受信済みポストから検出した発信元ごとに個別設定を保存できます。個別設定がない発信元には既定設定を適用します。絞り込みを有効にすると、本文と発信元名を正規化し、カテゴリごとの「対象語」と「申込・販売などの行動語」が両方含まれるツイートだけを保存します。設定がない場合と絞り込みが無効な場合は、従来どおりすべてのツイートを保存します。
 
 分類規則は`TweetClassifierService`へ分離しており、誤判定の事例を単体テストへ追加しながら改善できます。外部AIへ本文を送信しないため、MVPでは通信障害や外部サービスへのデータ送信は発生しません。
+
+Xプロフィールアイコンは取得から180日間キャッシュし、期限到達後の通知受信時にX APIから更新します。更新に失敗した場合は、保存済みのアイコンを継続利用します。

@@ -107,11 +107,34 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       ON user_tweet_contents (user_id, received_at DESC, tweet_id DESC)
     `);
     await client.query(`
+      CREATE TABLE IF NOT EXISTS user_tweet_source_accounts (
+        user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        author_handle varchar(15) NOT NULL,
+        author_display_name varchar(512) NOT NULL,
+        last_seen_at timestamptz NOT NULL,
+        PRIMARY KEY (user_id, author_handle),
+        CHECK (author_handle ~ '^[a-z0-9_]{1,15}$')
+      )
+    `);
+    await client.query(`
       CREATE TABLE IF NOT EXISTS user_tweet_filter_settings (
         user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
         filtering_enabled boolean NOT NULL DEFAULT false,
         categories varchar(32)[] NOT NULL,
         updated_at timestamptz NOT NULL DEFAULT now(),
+        CHECK (cardinality(categories) BETWEEN 1 AND 2),
+        CHECK (categories <@ ARRAY['live_ticket', 'goods']::varchar[])
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_tweet_filter_account_settings (
+        user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        author_handle varchar(15) NOT NULL,
+        filtering_enabled boolean NOT NULL DEFAULT false,
+        categories varchar(32)[] NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, author_handle),
+        CHECK (author_handle ~ '^[a-z0-9_]{1,15}$'),
         CHECK (cardinality(categories) BETWEEN 1 AND 2),
         CHECK (categories <@ ARRAY['live_ticket', 'goods']::varchar[])
       )

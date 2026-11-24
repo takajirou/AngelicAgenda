@@ -1,4 +1,7 @@
-import type { TweetFilterSettings } from './tweet-filter.model.js';
+import type {
+  TweetFilterAccountSource,
+  TweetFilterSettings,
+} from './tweet-filter.model.js';
 
 export abstract class TweetFilterSettingsRepository {
   abstract find(userId: string): Promise<TweetFilterSettings | null>;
@@ -6,4 +9,23 @@ export abstract class TweetFilterSettingsRepository {
     userId: string,
     settings: TweetFilterSettings,
   ): Promise<TweetFilterSettings>;
+
+  abstract findAccount(
+    userId: string,
+    authorHandle: string,
+  ): Promise<TweetFilterSettings | null>;
+
+  abstract findAccountOverrides(
+    userId: string,
+  ): Promise<ReadonlyMap<string, TweetFilterSettings>>;
+
+  abstract listAccounts(userId: string): Promise<TweetFilterAccountSource[]>;
+
+  abstract saveAccount(
+    userId: string,
+    authorHandle: string,
+    settings: TweetFilterSettings,
+  ): Promise<TweetFilterSettings>;
+
+  abstract deleteAccount(userId: string, authorHandle: string): Promise<void>;
 }

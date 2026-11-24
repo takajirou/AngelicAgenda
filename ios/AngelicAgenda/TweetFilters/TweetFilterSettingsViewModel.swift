@@ -5,6 +5,7 @@ import Foundation
 final class TweetFilterSettingsViewModel: ObservableObject {
     @Published var filteringEnabled = false
     @Published private(set) var selectedCategories = Set<TweetFilterCategory>()
+    @Published private(set) var accounts: [TweetFilterAccountSettings] = []
     @Published private(set) var isLoading = false
     @Published private(set) var isSaving = false
     @Published private(set) var errorMessage: String?
@@ -30,9 +31,15 @@ final class TweetFilterSettingsViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
-            let settings = try await client.fetch(baseURL: serverURL, authToken: authToken)
+            async let settingsRequest = client.fetch(baseURL: serverURL, authToken: authToken)
+            async let accountsRequest = client.fetchAccounts(
+                baseURL: serverURL,
+                authToken: authToken
+            )
+            let (settings, fetchedAccounts) = try await (settingsRequest, accountsRequest)
             filteringEnabled = settings.filteringEnabled
             selectedCategories = Set(settings.categories)
+            accounts = fetchedAccounts
         } catch {
             errorMessage = Self.message(for: error)
         }
@@ -64,6 +71,76 @@ final class TweetFilterSettingsViewModel: ObservableObject {
             )
             filteringEnabled = saved.filteringEnabled
             selectedCategories = Set(saved.categories)
+            return true
+        } catch {
+            errorMessage = Self.message(for: error)
+            return false
+        }
+    }
+
+    func saveAccount(
+        authorHandle: String,
+        filteringEnabled: Bool,
+        selectedCategories: Set<TweetFilterCategory>,
+        serverURL: URL,
+        authToken: String
+    ) async -> Bool {
+        guard !isLoading, !isSaving, !selectedCategories.isEmpty else { return false }
+        guard let index = accounts.firstIndex(where: { $0.authorHandle == authorHandle }) else {
+            return false
+        }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+
+        let categories = TweetFilterCategory.allCases.filter(selectedCategories.contains)
+        do {
+            let saved = try await client.saveAccount(
+                authorHandle: authorHandle,
+                settings: TweetFilterSettings(
+                    filteringEnabled: filteringEnabled,
+                    categories: categories
+                ),
+                baseURL: serverURL,
+                authToken: authToken
+            )
+            accounts[index].filteringEnabled = saved.filteringEnabled
+            accounts[index].categories = saved.categories
+            accounts[index].isOverridden = true
+            return true
+        } catch {
+            errorMessage = Self.message(for: error)
+            return false
+        }
+    }
+
+    func resetAccount(
+        authorHandle: String,
+        serverURL: URL,
+        authToken: String
+    ) async -> Bool {
+        guard !isLoading, !isSaving else { return false }
+        guard let index = accounts.firstIndex(where: { $0.authorHandle == authorHandle }) else {
+            return false
+        }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+
+        do {
+            try await client.resetAccount(
+                authorHandle: authorHandle,
+                baseURL: serverURL,
+                authToken: authToken
+            )
+            let refreshedAccounts = try await client.fetchAccounts(
+                baseURL: serverURL,
+                authToken: authToken
+            )
+            guard refreshedAccounts.contains(where: { $0.authorHandle == accounts[index].authorHandle }) else {
+                throw TweetFilterSettingsClientError.invalidData
+            }
+            accounts = refreshedAccounts
             return true
         } catch {
             errorMessage = Self.message(for: error)

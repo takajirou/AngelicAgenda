@@ -3,7 +3,8 @@ import { XApiClientService } from '../integrations/x-api/x-api-client.service.js
 import type { XProfile } from './x-profile.model.js';
 import { XProfileRepository } from './x-profile.repository.js';
 
-const PROFILE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PROFILE_CACHE_TTL_DAYS = 180;
+const PROFILE_CACHE_TTL_MS = PROFILE_CACHE_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 export type XProfileResult =
   | {

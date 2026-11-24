@@ -8,6 +8,14 @@ import { TweetClassifierService } from '../tweet-filters/tweet-classifier.servic
 import { TweetFilterSettingsService } from '../tweet-filters/tweet-filter-settings.service.js';
 
 class FakeTweetContentRepository extends TweetContentRepository {
+  readonly saveSourceAccount = vi.fn(
+    async (
+      _userId: string,
+      _authorHandle: string,
+      _authorDisplayName: string,
+      _lastSeenAt: Date,
+    ) => undefined,
+  );
   readonly save = vi.fn(
     async (
       _userId: string,
@@ -33,6 +41,7 @@ describe('TweetContentService', () => {
   let repository: FakeTweetContentRepository;
   let getProfileByUsername: ReturnType<typeof vi.fn>;
   let findFilterSettings: ReturnType<typeof vi.fn>;
+  let getFilterRuleSet: ReturnType<typeof vi.fn>;
   let service: TweetContentService;
 
   beforeEach(() => {
@@ -42,6 +51,13 @@ describe('TweetContentService', () => {
       profile,
     });
     findFilterSettings = vi.fn().mockResolvedValue(null);
+    getFilterRuleSet = vi.fn().mockResolvedValue({
+      defaultSettings: {
+        filteringEnabled: false,
+        categories: ['live_ticket', 'goods'],
+      },
+      accountOverrides: new Map(),
+    });
     service = new TweetContentService(
       repository,
       {
@@ -49,7 +65,8 @@ describe('TweetContentService', () => {
       } as unknown as XProfileService,
       new TweetClassifierService(),
       {
-        findConfigured: findFilterSettings,
+        findEffective: findFilterSettings,
+        getRuleSet: getFilterRuleSet,
       } as unknown as TweetFilterSettingsService,
     );
     vi.useFakeTimers();
@@ -245,6 +262,12 @@ describe('TweetContentService', () => {
       reason: 'filtered_by_preferences',
     });
     expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.saveSourceAccount).toHaveBeenCalledWith(
+      userId,
+      'official',
+      '公式',
+      new Date('2026-10-29T12:00:00.000Z'),
+    );
     expect(getProfileByUsername).not.toHaveBeenCalled();
   });
 
@@ -314,9 +337,12 @@ describe('TweetContentService', () => {
   });
 
   it('filters previously saved tweets when listing with preferences enabled', async () => {
-    findFilterSettings.mockResolvedValueOnce({
-      filteringEnabled: true,
-      categories: ['goods'],
+    getFilterRuleSet.mockResolvedValueOnce({
+      defaultSettings: {
+        filteringEnabled: true,
+        categories: ['goods'],
+      },
+      accountOverrides: new Map(),
     });
     repository.findLatest.mockResolvedValueOnce([
       {
@@ -349,5 +375,47 @@ describe('TweetContentService', () => {
       expect.objectContaining({ tweetId: '2' }),
     ]);
     expect(repository.findLatest).toHaveBeenCalledWith(userId, 100);
+  });
+
+  it('uses an account override instead of the default filter', async () => {
+    getFilterRuleSet.mockResolvedValueOnce({
+      defaultSettings: {
+        filteringEnabled: true,
+        categories: ['live_ticket'],
+      },
+      accountOverrides: new Map([
+        ['goods_official', { filteringEnabled: true, categories: ['goods'] }],
+      ]),
+    });
+    repository.findLatest.mockResolvedValueOnce([
+      {
+        tweetId: '3',
+        text: '新作グッズの予約販売を開始します',
+        authorDisplayName: 'グッズ公式',
+        authorHandle: 'Goods_Official',
+        profileImageUrl: null,
+        originalUrl: 'https://x.com/i/web/status/3',
+        notificationType: 'tweet',
+        sourceTag: null,
+        notifiedAt: null,
+        receivedAt: new Date('2026-10-29T12:00:00.000Z'),
+      },
+      {
+        tweetId: '4',
+        text: '新作グッズの予約販売を開始します',
+        authorDisplayName: '別の公式',
+        authorHandle: 'other_official',
+        profileImageUrl: null,
+        originalUrl: 'https://x.com/i/web/status/4',
+        notificationType: 'tweet',
+        sourceTag: null,
+        notifiedAt: null,
+        receivedAt: new Date('2026-10-29T11:00:00.000Z'),
+      },
+    ]);
+
+    await expect(service.findLatest(userId, 10)).resolves.toEqual([
+      expect.objectContaining({ tweetId: '3' }),
+    ]);
   });
 });

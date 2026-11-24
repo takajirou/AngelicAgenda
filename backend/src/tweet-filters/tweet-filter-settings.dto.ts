@@ -5,6 +5,8 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsString,
+  Matches,
 } from 'class-validator';
 import {
   tweetFilterCategories,
@@ -21,4 +23,10 @@ export class UpdateTweetFilterSettingsDto {
   @ArrayUnique()
   @IsIn(tweetFilterCategories, { each: true })
   categories!: TweetFilterCategory[];
+}
+
+export class TweetFilterAccountParamsDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_]{1,15}$/)
+  authorHandle!: string;
 }

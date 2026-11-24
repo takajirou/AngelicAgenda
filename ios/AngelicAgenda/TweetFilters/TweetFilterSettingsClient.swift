@@ -2,11 +2,23 @@ import Foundation
 
 protocol TweetFilterSettingsClientProtocol: Sendable {
     func fetch(baseURL: URL, authToken: String) async throws -> TweetFilterSettings
+    func fetchAccounts(baseURL: URL, authToken: String) async throws -> [TweetFilterAccountSettings]
     func save(
         _ settings: TweetFilterSettings,
         baseURL: URL,
         authToken: String
     ) async throws -> TweetFilterSettings
+    func saveAccount(
+        authorHandle: String,
+        settings: TweetFilterSettings,
+        baseURL: URL,
+        authToken: String
+    ) async throws -> TweetFilterSettings
+    func resetAccount(
+        authorHandle: String,
+        baseURL: URL,
+        authToken: String
+    ) async throws
 }
 
 enum TweetFilterSettingsClientError: LocalizedError, Equatable {
@@ -45,6 +57,19 @@ struct TweetFilterSettingsClient: TweetFilterSettingsClientProtocol {
         return try await execute(request)
     }
 
+    func fetchAccounts(
+        baseURL: URL,
+        authToken: String
+    ) async throws -> [TweetFilterAccountSettings] {
+        let request = try makeRequest(
+            baseURL: baseURL,
+            authToken: authToken,
+            method: "GET",
+            pathComponents: ["accounts"]
+        )
+        return try await execute(request, as: [TweetFilterAccountSettings].self)
+    }
+
     func save(
         _ settings: TweetFilterSettings,
         baseURL: URL,
@@ -60,17 +85,53 @@ struct TweetFilterSettingsClient: TweetFilterSettingsClientProtocol {
         return try await execute(request)
     }
 
+    func saveAccount(
+        authorHandle: String,
+        settings: TweetFilterSettings,
+        baseURL: URL,
+        authToken: String
+    ) async throws -> TweetFilterSettings {
+        var request = try makeRequest(
+            baseURL: baseURL,
+            authToken: authToken,
+            method: "PUT",
+            pathComponents: ["accounts", authorHandle]
+        )
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(settings)
+        return try await execute(request)
+    }
+
+    func resetAccount(
+        authorHandle: String,
+        baseURL: URL,
+        authToken: String
+    ) async throws {
+        let request = try makeRequest(
+            baseURL: baseURL,
+            authToken: authToken,
+            method: "DELETE",
+            pathComponents: ["accounts", authorHandle]
+        )
+        try await executeWithoutResponse(request)
+    }
+
     private func makeRequest(
         baseURL: URL,
         authToken: String,
-        method: String
+        method: String,
+        pathComponents: [String] = []
     ) throws -> URLRequest {
         let token = authToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else {
             throw TweetFilterSettingsClientError.missingAuthToken
         }
 
-        let endpoint = baseURL.appendingPathComponent("tweet-filter-settings")
+        let endpoint = pathComponents.reduce(
+            baseURL.appendingPathComponent("tweet-filter-settings")
+        ) { partialURL, component in
+            partialURL.appendingPathComponent(component)
+        }
         var request = URLRequest(url: endpoint)
         request.httpMethod = method
         request.timeoutInterval = 15
@@ -81,6 +142,13 @@ struct TweetFilterSettingsClient: TweetFilterSettingsClientProtocol {
     }
 
     private func execute(_ request: URLRequest) async throws -> TweetFilterSettings {
+        try await execute(request, as: TweetFilterSettings.self)
+    }
+
+    private func execute<Response: Decodable>(
+        _ request: URLRequest,
+        as responseType: Response.Type
+    ) async throws -> Response {
         let (data, response) = try await urlSession.data(for: request)
         guard let response = response as? HTTPURLResponse else {
             throw TweetFilterSettingsClientError.invalidResponse
@@ -89,9 +157,19 @@ struct TweetFilterSettingsClient: TweetFilterSettingsClientProtocol {
             throw TweetFilterSettingsClientError.serverError(statusCode: response.statusCode)
         }
         do {
-            return try JSONDecoder().decode(TweetFilterSettings.self, from: data)
+            return try JSONDecoder().decode(responseType, from: data)
         } catch {
             throw TweetFilterSettingsClientError.invalidData
+        }
+    }
+
+    private func executeWithoutResponse(_ request: URLRequest) async throws {
+        let (_, response) = try await urlSession.data(for: request)
+        guard let response = response as? HTTPURLResponse else {
+            throw TweetFilterSettingsClientError.invalidResponse
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw TweetFilterSettingsClientError.serverError(statusCode: response.statusCode)
         }
     }
 

@@ -26,6 +26,24 @@ export class PostgresTweetContentRepository extends TweetContentRepository {
     super();
   }
 
+  async saveSourceAccount(
+    userId: string,
+    authorHandle: string,
+    authorDisplayName: string,
+    lastSeenAt: Date,
+  ): Promise<void> {
+    await this.database.query(
+      `INSERT INTO user_tweet_source_accounts (
+         user_id, author_handle, author_display_name, last_seen_at
+       ) VALUES ($1, lower($2), $3, $4)
+       ON CONFLICT (user_id, author_handle) DO UPDATE SET
+         author_display_name = EXCLUDED.author_display_name,
+         last_seen_at = EXCLUDED.last_seen_at
+       WHERE user_tweet_source_accounts.last_seen_at <= EXCLUDED.last_seen_at`,
+      [userId, authorHandle, authorDisplayName, lastSeenAt],
+    );
+  }
+
   async save(
     userId: string,
     tweet: TweetContent,
