@@ -39,7 +39,7 @@ struct TweetFilterSettingsView: View {
 
                 Section {
                     if viewModel.accounts.isEmpty {
-                        Text("設定できるアカウントはまだありません")
+                        Text("本人の投稿通知を受信すると、ここにアカウントが表示されます")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(viewModel.accounts) { account in
@@ -58,7 +58,7 @@ struct TweetFilterSettingsView: View {
                 } header: {
                     Text("アカウント別の設定")
                 } footer: {
-                    Text("受信済みのポストから検出した発信元を個別に設定できます。")
+                    Text("通知をオンにしているアカウントは、本人の投稿通知を受信すると表示されます。RT先の作者は追加されません。X側で通知をオフにした変更は自動同期されません。")
                 }
 
                 Section {

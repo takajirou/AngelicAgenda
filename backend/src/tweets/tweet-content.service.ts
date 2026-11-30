@@ -10,6 +10,7 @@ import { TweetContentRepository } from './tweet-content.repository.js';
 import { XProfileService } from '../x-profiles/x-profile.service.js';
 import { TweetClassifierService } from '../tweet-filters/tweet-classifier.service.js';
 import { TweetFilterSettingsService } from '../tweet-filters/tweet-filter-settings.service.js';
+import { isDirectTweetNotification } from './direct-notification-evidence.js';
 
 const allowedXHosts = new Set([
   'x.com',
@@ -63,7 +64,10 @@ export class TweetContentService {
     }
 
     const receivedAt = new Date();
-    if (reference.authorHandle) {
+    if (
+      reference.authorHandle &&
+      isDirectTweetNotification(payload, reference.tweetId)
+    ) {
       await this.repository.saveSourceAccount(
         userId,
         reference.authorHandle,

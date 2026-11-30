@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
 import { toHighResolutionXProfileImageUrl } from '../x-profiles/x-profile-image-url.js';
 import type {
@@ -66,9 +66,13 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     authorHandle: string,
   ): Promise<TweetFilterSettings | null> {
     const result = await this.database.query<TweetFilterSettingsRow>(
-      `SELECT filtering_enabled, categories
-       FROM user_tweet_filter_account_settings
-       WHERE user_id = $1 AND author_handle = $2`,
+      `SELECT settings.filtering_enabled, settings.categories
+       FROM user_tweet_filter_account_settings settings
+       JOIN user_tweet_source_accounts account
+         ON account.user_id = settings.user_id
+         AND account.author_handle = settings.author_handle
+         AND account.direct_notification_confirmed
+       WHERE settings.user_id = $1 AND settings.author_handle = $2`,
       [userId, authorHandle],
     );
     return result.rows[0] ? this.mapRow(result.rows[0]) : null;
@@ -78,9 +82,13 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     userId: string,
   ): Promise<ReadonlyMap<string, TweetFilterSettings>> {
     const result = await this.database.query<TweetFilterAccountRow>(
-      `SELECT author_handle, filtering_enabled, categories
-       FROM user_tweet_filter_account_settings
-       WHERE user_id = $1`,
+      `SELECT settings.author_handle, settings.filtering_enabled, settings.categories
+       FROM user_tweet_filter_account_settings settings
+       JOIN user_tweet_source_accounts account
+         ON account.user_id = settings.user_id
+         AND account.author_handle = settings.author_handle
+         AND account.direct_notification_confirmed
+       WHERE settings.user_id = $1`,
       [userId],
     );
     return new Map(
@@ -95,21 +103,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
          profile.profile_image_url,
          settings.filtering_enabled,
          settings.categories
-       FROM (
-         SELECT DISTINCT ON (author_handle)
-           author_handle,
-           author_display_name
-         FROM (
-           SELECT author_handle, author_display_name, last_seen_at
-           FROM user_tweet_source_accounts
-           WHERE user_id = $1
-           UNION ALL
-           SELECT lower(author_handle), author_display_name, received_at
-           FROM user_tweet_contents
-           WHERE user_id = $1 AND author_handle IS NOT NULL
-         ) discovered_accounts
-         ORDER BY author_handle, last_seen_at DESC
-       ) account
+       FROM user_tweet_source_accounts account
        LEFT JOIN user_tweet_filter_account_settings settings
          ON settings.user_id = $1
          AND settings.author_handle = account.author_handle
@@ -120,6 +114,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
          ORDER BY fetched_at DESC
          LIMIT 1
        ) profile ON true
+       WHERE account.user_id = $1 AND account.direct_notification_confirmed
        ORDER BY lower(account.author_display_name), account.author_handle`,
       [userId],
     );
@@ -147,7 +142,10 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     const result = await this.database.query<TweetFilterSettingsRow>(
       `INSERT INTO user_tweet_filter_account_settings (
          user_id, author_handle, filtering_enabled, categories, updated_at
-       ) VALUES ($1, $2, $3, $4, now())
+       ) SELECT $1::uuid, $2::varchar, $3::boolean, $4::varchar[], now()
+         FROM user_tweet_source_accounts account
+         WHERE account.user_id = $1 AND account.author_handle = $2
+           AND account.direct_notification_confirmed
        ON CONFLICT (user_id, author_handle) DO UPDATE SET
          filtering_enabled = EXCLUDED.filtering_enabled,
          categories = EXCLUDED.categories,
@@ -156,7 +154,10 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
       [userId, authorHandle, settings.filteringEnabled, settings.categories],
     );
     const saved = result.rows[0];
-    if (!saved) throw new Error('Account tweet filter settings were not saved');
+    if (!saved)
+      throw new NotFoundException(
+        'Account has no confirmed direct notification',
+      );
     return this.mapRow(saved);
   }
 

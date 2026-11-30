@@ -152,11 +152,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /tweet-filter-settings/accounts:
     get:
-      summary: 受信済み発信元のアカウント別絞り込み設定を取得
+      summary: 本人の投稿通知を確認できた通知元のアカウント別絞り込み設定を取得
+      description: 通知タグと投稿URLのIDが一致し、RT表現のない直接通知から検出したアカウントのみを返す。Xの通知オン一覧とは同期しておらず、未受信アカウントや通知オフへの変更を即時反映しない。
       security: [{ bearerAuth: [] }]
       responses:
         '200':
-          description: 発信元アカウントと有効な設定。個別設定がなければ既定設定を含む
+          description: 確認済み通知元と有効な設定。RT先のみの作者や確認不能な候補は含めない。個別設定がなければ既定設定を含む
           content:
             application/json:
               schema:
@@ -171,6 +172,7 @@ paths:
         schema: { type: string, pattern: '^[A-Za-z0-9_]{1,15}$' }
     put:
       summary: 発信元アカウントの個別絞り込み設定を保存
+      description: 本人の直接通知を確認済みのアカウントのみ設定できる。
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -185,6 +187,7 @@ paths:
               schema: { $ref: '#/components/schemas/TweetFilterSettings' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
     delete:
       summary: 発信元アカウントの個別設定を削除して既定設定へ戻す
       security: [{ bearerAuth: [] }]
@@ -309,6 +312,9 @@ components:
             - { type: array, items: { type: string } }
         error: { type: string }
   responses:
+    NotFound:
+      description: 本人の直接通知を確認済みのアカウントが見つからない
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     BadRequest:
       description: 入力が不正
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

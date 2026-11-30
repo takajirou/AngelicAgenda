@@ -6,6 +6,7 @@ import {
   TweetContentRepository,
   type SaveTweetContentResult,
 } from './tweet-content.repository.js';
+import { confirmedSourceAccountUpsertSql } from './notification-source-accounts.sql.js';
 
 interface TweetContentRow {
   tweet_id: string;
@@ -34,12 +35,10 @@ export class PostgresTweetContentRepository extends TweetContentRepository {
   ): Promise<void> {
     await this.database.query(
       `INSERT INTO user_tweet_source_accounts (
-         user_id, author_handle, author_display_name, last_seen_at
-       ) VALUES ($1, lower($2), $3, $4)
-       ON CONFLICT (user_id, author_handle) DO UPDATE SET
-         author_display_name = EXCLUDED.author_display_name,
-         last_seen_at = EXCLUDED.last_seen_at
-       WHERE user_tweet_source_accounts.last_seen_at <= EXCLUDED.last_seen_at`,
+         user_id, author_handle, author_display_name, last_seen_at,
+         direct_notification_confirmed
+       ) VALUES ($1, lower($2), $3, $4, true)
+       ${confirmedSourceAccountUpsertSql}`,
       [userId, authorHandle, authorDisplayName, lastSeenAt],
     );
   }
