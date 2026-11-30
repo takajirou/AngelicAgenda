@@ -15,8 +15,8 @@ enum TweetFilterCategory: String, Codable, CaseIterable, Identifiable, Sendable 
 
     var explanation: String {
         switch self {
-        case .liveTicket: "先行抽選、一般発売、公演の申込受付など"
-        case .goods: "予約販売、受注生産、物販、再販など"
+        case .liveTicket: "本文に日付がある先行抽選、一般発売、申込受付など"
+        case .goods: "本文に日付がある予約販売、受注生産、物販、再販など"
         }
     }
 }

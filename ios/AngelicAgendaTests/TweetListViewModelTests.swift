@@ -14,7 +14,8 @@ final class TweetListViewModelTests: XCTestCase {
             notificationType: "tweet",
             sourceTag: "x_web_push",
             notifiedAt: nil,
-            receivedAt: Date(timeIntervalSince1970: 1_793_516_430)
+            receivedAt: Date(timeIntervalSince1970: 1_793_516_430),
+            announcementDates: nil
         )
         let client = TweetContentClientSpy(result: .success([expectedTweet]))
         let subject = TweetListViewModel(client: client)
@@ -41,7 +42,8 @@ final class TweetListViewModelTests: XCTestCase {
             notificationType: nil,
             sourceTag: nil,
             notifiedAt: nil,
-            receivedAt: Date(timeIntervalSince1970: 1_793_516_430)
+            receivedAt: Date(timeIntervalSince1970: 1_793_516_430),
+            announcementDates: nil
         )
         let client = TweetContentClientSpy(result: .success([existingTweet]))
         let subject = TweetListViewModel(client: client)

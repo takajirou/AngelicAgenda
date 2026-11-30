@@ -99,6 +99,7 @@ describe('TweetContentService', () => {
       tweet: {
         tweetId: '1234567890123456789',
         text: '先行抽選は11月1日までです。',
+        announcementDates: [{ text: '11月1日', kind: 'deadline' }],
         authorDisplayName: '公式アカウント',
         authorHandle: 'officialacct',
         profileImageUrl:
@@ -238,7 +239,7 @@ describe('TweetContentService', () => {
     await expect(
       service.ingest(userId, {
         title: '公式',
-        body: 'ライブチケットの先行抽選受付を開始しました',
+        body: 'ライブチケットの先行抽選受付は11月1日まで',
         data: { type: 'tweet', uri: 'https://x.com/official/status/124' },
       }),
     ).resolves.toMatchObject({ status: 'accepted' });
@@ -254,7 +255,7 @@ describe('TweetContentService', () => {
     await expect(
       service.ingest(userId, {
         title: '公式',
-        body: 'ライブチケットの先行抽選受付を開始しました',
+        body: 'ライブチケットの先行抽選受付は11月1日まで',
         data: { type: 'tweet', uri: 'https://x.com/official/status/125' },
       }),
     ).resolves.toEqual({
@@ -271,22 +272,46 @@ describe('TweetContentService', () => {
     expect(getProfileByUsername).not.toHaveBeenCalled();
   });
 
+  it.each(['ライブチケットの先行受付開始', 'グッズの予約販売開始'])(
+    'excludes undated announcements when filtering: %s',
+    async (text) => {
+      findFilterSettings.mockResolvedValueOnce({
+        filteringEnabled: true,
+        categories: ['live_ticket', 'goods'],
+      });
+      await expect(
+        service.ingest(userId, {
+          title: '12/1公式',
+          body: text,
+          data: { type: 'tweet', uri: 'https://x.com/official/status/126' },
+        }),
+      ).resolves.toEqual({
+        status: 'ignored',
+        reason: 'filtered_by_preferences',
+      });
+      expect(repository.save).not.toHaveBeenCalled();
+    },
+  );
+
   it('returns the stored row when the notification is a duplicate', async () => {
     repository.save.mockImplementationOnce(async (_userId, tweet) => ({
       duplicate: true,
-      tweet: { ...tweet, text: '最初に保存した本文' },
+      tweet: { ...tweet, text: '最初の予約締切は11月1日まで' },
     }));
 
     const result = await service.ingest(userId, {
       title: '公式',
-      body: '再送された本文',
+      body: '再送された本文では11月2日まで',
       data: { type: 'tweet', uri: 'https://x.com/official/status/123' },
     });
 
     expect(result).toMatchObject({
       status: 'accepted',
       duplicate: true,
-      tweet: { text: '最初に保存した本文' },
+      tweet: {
+        text: '最初の予約締切は11月1日まで',
+        announcementDates: [{ text: '11月1日', kind: 'deadline' }],
+      },
     });
   });
 
@@ -331,6 +356,7 @@ describe('TweetContentService', () => {
         tweetId: '123',
         notifiedAt: null,
         receivedAt: '2026-10-29T10:00:00.000Z',
+        announcementDates: [],
       }),
     ]);
     expect(repository.findLatest).toHaveBeenCalledWith(userId, 10);
@@ -347,7 +373,7 @@ describe('TweetContentService', () => {
     repository.findLatest.mockResolvedValueOnce([
       {
         tweetId: '1',
-        text: 'ライブチケットの先行受付を開始します',
+        text: 'ライブチケットの先行受付は11月1日まで',
         authorDisplayName: '公式',
         authorHandle: 'official',
         profileImageUrl: null,
@@ -359,7 +385,7 @@ describe('TweetContentService', () => {
       },
       {
         tweetId: '2',
-        text: '新作グッズの予約販売を開始します',
+        text: '新作グッズの予約販売は11月1日まで',
         authorDisplayName: '公式',
         authorHandle: 'official',
         profileImageUrl: null,
@@ -369,10 +395,25 @@ describe('TweetContentService', () => {
         notifiedAt: null,
         receivedAt: new Date('2026-10-29T11:00:00.000Z'),
       },
+      {
+        tweetId: '5',
+        text: '新作グッズの予約販売を開始します',
+        authorDisplayName: '12/1グッズ公式',
+        authorHandle: 'official',
+        profileImageUrl: null,
+        originalUrl: 'https://x.com/i/web/status/5',
+        notificationType: 'tweet',
+        sourceTag: null,
+        notifiedAt: null,
+        receivedAt: new Date('2026-10-29T12:00:00.000Z'),
+      },
     ]);
 
     await expect(service.findLatest(userId, 10)).resolves.toEqual([
-      expect.objectContaining({ tweetId: '2' }),
+      expect.objectContaining({
+        tweetId: '2',
+        announcementDates: [{ text: '11月1日', kind: 'deadline' }],
+      }),
     ]);
     expect(repository.findLatest).toHaveBeenCalledWith(userId, 100);
   });
@@ -390,7 +431,7 @@ describe('TweetContentService', () => {
     repository.findLatest.mockResolvedValueOnce([
       {
         tweetId: '3',
-        text: '新作グッズの予約販売を開始します',
+        text: '新作グッズの予約販売は11月1日まで',
         authorDisplayName: 'グッズ公式',
         authorHandle: 'Goods_Official',
         profileImageUrl: null,
@@ -402,7 +443,7 @@ describe('TweetContentService', () => {
       },
       {
         tweetId: '4',
-        text: '新作グッズの予約販売を開始します',
+        text: '新作グッズの予約販売は11月1日まで',
         authorDisplayName: '別の公式',
         authorHandle: 'other_official',
         profileImageUrl: null,

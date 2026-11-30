@@ -226,6 +226,7 @@ components:
         authToken: { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
         ct0: { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
     TweetFilterSettings:
+      description: 絞り込み有効時は、選択カテゴリの行動語・対象語に加え、投稿本文から有効な日付表現を抽出できる告知のみを受信・表示する。発信元名やURL内だけの日付は対象外。
       type: object
       additionalProperties: false
       required: [filteringEnabled, categories]
@@ -268,7 +269,7 @@ components:
     TweetContent:
       type: object
       additionalProperties: false
-      required: [tweetId, text, authorDisplayName, authorHandle, profileImageUrl, originalUrl, notificationType, sourceTag, notifiedAt, receivedAt]
+      required: [tweetId, text, authorDisplayName, authorHandle, profileImageUrl, originalUrl, notificationType, sourceTag, notifiedAt, receivedAt, announcementDates]
       properties:
         tweetId: { type: string, pattern: '^[0-9]{1,32}$' }
         text: { type: string, minLength: 1, maxLength: 10000 }
@@ -280,6 +281,23 @@ components:
         sourceTag: { type: [string, 'null'] }
         notifiedAt: { type: [string, 'null'], format: date-time }
         receivedAt: { type: string, format: date-time }
+        announcementDates:
+          type: array
+          description: 本文から自動抽出した日付表記。取得時に保存本文から再計算するため既存投稿にも適用される。抽出不可なら空配列。年・タイムゾーンは補完せず、相対日付は投稿時点の表記のまま返す。
+          items: { $ref: '#/components/schemas/AnnouncementDate' }
+    AnnouncementDate:
+      type: object
+      additionalProperties: false
+      required: [text, kind]
+      properties:
+        text:
+          type: string
+          description: 本文中の日付・時刻または期間の抜粋。全角表記なども保持する。
+          example: 12月7日(月) 23:59
+        kind:
+          type: string
+          enum: [deadline, start, period, date]
+          description: 前後の語句から推定した用途。deadline=締切、start=開始、period=期間、date=用途未確定の日程。確定情報として扱わず元投稿で確認する。
     ErrorResponse:
       type: object
       required: [statusCode, message]

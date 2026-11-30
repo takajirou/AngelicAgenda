@@ -15,6 +15,8 @@
 
 一覧は起動時に自動取得し、プル更新と空状態からの再読み込みに対応します。アカウントメニューからX連携解除、ログアウト、アカウント削除を実行できます。
 
+絞り込み有効時は、選んだカテゴリの告知のうち、本文に日付・受付期間が含まれる投稿だけを表示します。画像やリンク先だけの日付は対象になりません。カード内ではAPIの`announcementDates`を「締切／開始／期間／日程」として本文の上に表示します。自動抽出であることと元投稿の確認案内を併記し、年・タイムゾーンの補完や期限切れ判定は行いません。「本日」などは投稿時点の表記です。日付のない投稿や旧サーバーから取得した投稿は「日時未確定」と表示します。
+
 ## 注意事項
 
 - Xの非公開Web Cookieと画面仕様に依存するため、X側の変更で動作しなくなる可能性があります。
@@ -23,6 +25,10 @@
 - Xおよび関連サービスの規約を確認したうえで配布してください。
 
 ## テスト
+
+`TweetContentClientTests`で日程付きレスポンスと旧サーバーのレスポンスを検証します。`AnnouncementDateCardTests`は幅320ptのカードを標準文字とアクセシビリティ文字サイズで描画し、高さの追従を検証して両方の画像をテスト結果へ添付します。
+
+2026-11-30の検証では、通信クライアント・モデルを一時的なSwift Packageへ参照してmacOS上で`TweetContentClientTests`の5件を実行し、すべて成功しました。iOSシミュレータでは通常実行・並列実行無効の両方でアプリのインストール待ちが継続したため中断しています。iOS上の全テスト実行とカード画像の目視確認は未完了です。シミュレータの実行環境を復旧した後、以下の`test`を実行してください。
 
 ```bash
 xcodebuild \
@@ -33,4 +39,17 @@ xcodebuild \
   -derivedDataPath /tmp/AngelicAgendaDerivedData \
   CODE_SIGNING_ALLOWED=NO \
   build-for-testing
+```
+
+シミュレータ上で実行する場合は、利用可能な端末名を指定します。
+
+```bash
+xcodebuild \
+  -project AngelicAgenda.xcodeproj \
+  -scheme AngelicAgenda \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -parallel-testing-enabled NO \
+  -derivedDataPath /tmp/AngelicAgendaDerivedData \
+  CODE_SIGNING_ALLOWED=NO \
+  test
 ```
