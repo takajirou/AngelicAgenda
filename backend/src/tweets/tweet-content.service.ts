@@ -78,7 +78,8 @@ export class TweetContentService {
     );
     if (settings?.filteringEnabled) {
       const matchedCategories = this.classifier.classify(
-        `${authorDisplayName}\n${text}`,
+        text,
+        authorDisplayName,
       );
       const isSelected = matchedCategories.some((category) =>
         settings.categories.includes(category),
@@ -145,7 +146,8 @@ export class TweetContentService {
       if (!settings.filteringEnabled) return true;
 
       const categories = this.classifier.classify(
-        `${tweet.authorDisplayName}\n${tweet.text}`,
+        tweet.text,
+        tweet.authorDisplayName,
       );
       return categories.some((category) =>
         settings.categories.includes(category),

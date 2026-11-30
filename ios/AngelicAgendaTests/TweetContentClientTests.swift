@@ -13,7 +13,7 @@ final class TweetContentClientTests: XCTestCase {
         [
           {
             "tweetId": "1234567890",
-            "text": "先行抽選の受付を開始しました",
+            "text": "先行抽選の受付は11月1日 10:00〜11月7日 23:59。締切：11月7日 23:59。受付開始：11月1日 10:00。公演：12月25日。",
             "authorDisplayName": "公式アカウント",
             "authorHandle": "official",
             "profileImageUrl": "https://pbs.twimg.com/profile_images/987654321/icon_normal.jpg",
@@ -21,7 +21,13 @@ final class TweetContentClientTests: XCTestCase {
             "notificationType": "tweet",
             "sourceTag": "x_web_push",
             "notifiedAt": "2026-11-01T16:00:29Z",
-            "receivedAt": "2026-11-01T16:00:30.781Z"
+            "receivedAt": "2026-11-01T16:00:30.781Z",
+            "announcementDates": [
+              {"text": "11月1日 10:00〜11月7日 23:59", "kind": "period"},
+              {"text": "11月7日 23:59", "kind": "deadline"},
+              {"text": "11月1日 10:00", "kind": "start"},
+              {"text": "12月25日", "kind": "date"}
+            ]
           }
         ]
         """
@@ -52,7 +58,7 @@ final class TweetContentClientTests: XCTestCase {
 
         XCTAssertEqual(tweets.count, 1)
         XCTAssertEqual(tweets[0].tweetId, "1234567890")
-        XCTAssertEqual(tweets[0].text, "先行抽選の受付を開始しました")
+        XCTAssertEqual(tweets[0].text, "先行抽選の受付は11月1日 10:00〜11月7日 23:59。締切：11月7日 23:59。受付開始：11月1日 10:00。公演：12月25日。")
         XCTAssertEqual(tweets[0].authorDisplayName, "公式アカウント")
         XCTAssertEqual(tweets[0].authorHandle, "official")
         XCTAssertEqual(
@@ -62,6 +68,31 @@ final class TweetContentClientTests: XCTestCase {
         XCTAssertEqual(tweets[0].originalUrl.absoluteString, "https://x.com/official/status/1234567890")
         XCTAssertNotNil(tweets[0].notifiedAt)
         XCTAssertEqual(tweets[0].receivedAt.timeIntervalSince1970, 1_793_548_830.781, accuracy: 0.001)
+        XCTAssertEqual(tweets[0].announcementDates, [
+            AnnouncementDate(text: "11月1日 10:00〜11月7日 23:59", kind: .period),
+            AnnouncementDate(text: "11月7日 23:59", kind: .deadline),
+            AnnouncementDate(text: "11月1日 10:00", kind: .start),
+            AnnouncementDate(text: "12月25日", kind: .date)
+        ])
+    }
+
+    func testDecodesTweetsWithoutExtractedDatesFromOlderServers() throws {
+        let data = Data("""
+        {"tweetId":"123", "text":"本文", "authorDisplayName":"公式",
+         "originalUrl":"https://x.com/i/web/status/123", "receivedAt":0}
+        """.utf8)
+        let tweet = try JSONDecoder().decode(TweetContent.self, from: data)
+        XCTAssertNil(tweet.announcementDates)
+    }
+
+    func testDecodesEmptyDateListForUndatedPosts() throws {
+        let data = Data("""
+        {"tweetId":"123", "text":"本文", "authorDisplayName":"公式",
+         "originalUrl":"https://x.com/i/web/status/123", "receivedAt":0,
+         "announcementDates":[]}
+        """.utf8)
+        let tweet = try JSONDecoder().decode(TweetContent.self, from: data)
+        XCTAssertEqual(tweet.announcementDates, [])
     }
 
     func testFetchLatestRejectsServerError() async throws {

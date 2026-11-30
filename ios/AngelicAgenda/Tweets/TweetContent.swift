@@ -11,6 +11,27 @@ struct TweetContent: Decodable, Equatable, Identifiable, Sendable {
     let sourceTag: String?
     let notifiedAt: Date?
     let receivedAt: Date
+    let announcementDates: [AnnouncementDate]?
 
     var id: String { tweetId }
+}
+
+struct AnnouncementDate: Decodable, Equatable, Identifiable, Sendable {
+    let text: String
+    let kind: Kind
+
+    var id: String { "\(kind.rawValue):\(text)" }
+
+    enum Kind: String, Decodable, Sendable {
+        case deadline, start, period, date
+
+        var title: String {
+            switch self {
+            case .deadline: "締切"
+            case .start: "開始"
+            case .period: "期間"
+            case .date: "日程"
+            }
+        }
+    }
 }

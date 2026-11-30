@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { TweetFilterCategory } from './tweet-filter.model.js';
+import { extractAnnouncementDates } from './announcement-dates.js';
 
 interface CategoryRule {
   category: TweetFilterCategory;
@@ -59,8 +60,11 @@ const categoryRules: readonly CategoryRule[] = [
 
 @Injectable()
 export class TweetClassifierService {
-  classify(text: string): TweetFilterCategory[] {
-    const normalized = text.normalize('NFKC').toLocaleLowerCase('ja-JP');
+  classify(text: string, authorDisplayName = ''): TweetFilterCategory[] {
+    if (extractAnnouncementDates(text).length === 0) return [];
+    const normalized = `${authorDisplayName}\n${text}`
+      .normalize('NFKC')
+      .toLocaleLowerCase('ja-JP');
 
     return categoryRules
       .filter(

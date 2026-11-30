@@ -1,3 +1,8 @@
+import {
+  extractAnnouncementDates,
+  type AnnouncementDate,
+} from '../tweet-filters/announcement-dates.js';
+
 export interface TweetContent {
   tweetId: string;
   text: string;
@@ -15,6 +20,7 @@ export interface StoredTweetContent extends Omit<
   TweetContent,
   'notifiedAt' | 'receivedAt'
 > {
+  announcementDates: AnnouncementDate[];
   notifiedAt: string | null;
   receivedAt: string;
 }
@@ -33,6 +39,7 @@ export type TweetIngestionResult =
 export function serializeTweetContent(tweet: TweetContent): StoredTweetContent {
   return {
     ...tweet,
+    announcementDates: extractAnnouncementDates(tweet.text),
     notifiedAt: tweet.notifiedAt?.toISOString() ?? null,
     receivedAt: tweet.receivedAt.toISOString(),
   };

@@ -216,6 +216,7 @@ describe('AppController (e2e)', () => {
           status: 'accepted',
           tweet: {
             tweetId: '123',
+            announcementDates: [{ text: '11月1日', kind: 'deadline' }],
             profileImageUrl:
               'https://pbs.twimg.com/profile_images/987654321/icon_normal.jpg',
           },
@@ -243,6 +244,49 @@ describe('AppController (e2e)', () => {
 
     expect(verifyWebhookRoute).toHaveBeenCalledWith(user.id, signature);
     expect(saveTweet).not.toHaveBeenCalled();
+  });
+
+  it('/webhooks/x and /tweets apply dated-announcement filters and expose card dates', async () => {
+    findFilterSettings.mockResolvedValue({
+      filteringEnabled: true,
+      categories: ['goods'],
+    });
+    for (const [tweetId, text, expectedStatus] of [
+      ['201', 'グッズの予約販売を開始しました', 'ignored'],
+      ['202', 'グッズの予約販売は12/7 23:59まで', 'accepted'],
+      ['203', 'ライブチケット先行受付は12/7まで', 'ignored'],
+    ]) {
+      await request(app.getHttpServer())
+        .post(`/webhooks/x/${user.id}/signed-route`)
+        .send({
+          title: '公式',
+          body: text,
+          data: {
+            type: 'tweet',
+            uri: `https://x.com/official/status/${tweetId}`,
+          },
+        })
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe(expectedStatus));
+    }
+    expect(saveTweet).toHaveBeenCalledOnce();
+    const savedTweet = saveTweet.mock.calls[0][1] as TweetContent;
+    findLatestTweets.mockResolvedValueOnce([
+      { ...savedTweet, tweetId: '200', text: 'グッズの予約販売を開始しました' },
+      savedTweet,
+    ]);
+    await request(app.getHttpServer())
+      .get('/tweets')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toHaveLength(1);
+        expect(body[0]).toMatchObject({
+          tweetId: '202',
+          text: 'グッズの予約販売は12/7 23:59まで',
+          announcementDates: [{ text: '12/7 23:59', kind: 'deadline' }],
+        });
+      });
   });
 
   it('/tweet-filter-settings returns defaults and saves user preferences', async () => {

@@ -62,7 +62,7 @@ struct TweetFilterSettingsView: View {
                 }
 
                 Section {
-                    Text("ツイート本文の語句から自動判定します。判定できない投稿は、絞り込み有効時には表示されません。")
+                    Text("絞り込みを有効にすると、選んだ種類の告知のうち、本文に日付や受付期間がある投稿だけを表示します。日付が画像やリンク先にしかない投稿は対象になりません。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -143,7 +143,7 @@ private struct TweetFilterAccountSettingsView: View {
                 TweetFilterAccountRow(account: account)
                 Toggle("このアカウントを絞り込む", isOn: $filteringEnabled)
             } footer: {
-                Text("無効の場合は、このアカウントから受信したすべてのポストを表示します。")
+                Text("有効の場合は、選んだ種類の告知のうち本文に日付や受付期間がある投稿だけを表示します。無効の場合は、受信したすべてのポストを表示します。")
             }
 
             Section("表示する告知") {
