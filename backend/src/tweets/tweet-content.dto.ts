@@ -33,6 +33,12 @@ export class XNotificationDataDto {
   @NormalizeOptionalString()
   @IsOptional()
   @IsString()
+  @MaxLength(64)
+  scribe_target?: string;
+
+  @NormalizeOptionalString()
+  @IsOptional()
+  @IsString()
   @MaxLength(2048)
   uri?: string;
 

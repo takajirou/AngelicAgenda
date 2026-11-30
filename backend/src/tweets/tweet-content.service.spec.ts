@@ -256,7 +256,11 @@ describe('TweetContentService', () => {
       service.ingest(userId, {
         title: '公式',
         body: 'ライブチケットの先行抽選受付は11月1日まで',
-        data: { type: 'tweet', uri: 'https://x.com/official/status/125' },
+        data: {
+          type: 'tweet',
+          uri: 'https://x.com/official/status/125',
+          tag: 'tweet-125',
+        },
       }),
     ).resolves.toEqual({
       status: 'ignored',
@@ -332,6 +336,49 @@ describe('TweetContentService', () => {
       },
     });
     expect(repository.save).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { tag: 'tweet-999', body: 'グッズの予約販売は12/7まで' },
+    { tag: 'tweet-456', body: 'RT @original: グッズの予約販売は12/7まで' },
+    { tag: undefined, body: 'グッズの予約販売は12/7まで' },
+  ])(
+    'stores posts without promoting unverified or repost authors to settings: %s',
+    async ({ tag, body }) => {
+      await expect(
+        service.ingest(userId, {
+          title: 'RT先の作者',
+          body,
+          data: { type: 'tweet', uri: '/original/status/456', tag },
+        }),
+      ).resolves.toMatchObject({ status: 'accepted' });
+      expect(repository.save).toHaveBeenCalledOnce();
+      expect(repository.saveSourceAccount).not.toHaveBeenCalled();
+    },
+  );
+
+  it('registers a direct source before an undated post is excluded', async () => {
+    findFilterSettings.mockResolvedValueOnce({
+      filteringEnabled: true,
+      categories: ['goods'],
+    });
+    await expect(
+      service.ingest(userId, {
+        title: '公式',
+        body: 'グッズの販売を開始します',
+        data: { type: 'tweet', uri: '/official/status/456', tag: 'tweet-456' },
+      }),
+    ).resolves.toEqual({
+      status: 'ignored',
+      reason: 'filtered_by_preferences',
+    });
+    expect(repository.saveSourceAccount).toHaveBeenCalledWith(
+      userId,
+      'official',
+      '公式',
+      new Date('2026-10-29T12:00:00.000Z'),
+    );
+    expect(repository.save).not.toHaveBeenCalled();
   });
 
   it('serializes dates when listing saved tweets', async () => {

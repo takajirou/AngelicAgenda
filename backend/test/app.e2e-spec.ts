@@ -1,5 +1,6 @@
 import {
   INestApplication,
+  NotFoundException,
   UnauthorizedException,
   ValidationPipe,
 } from '@nestjs/common';
@@ -325,6 +326,101 @@ describe('AppController (e2e)', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send({ filteringEnabled: true, categories: ['goods'] })
       .expect(400));
+
+  it('/tweet-filter-settings/accounts rejects unconfirmed authors with 404', async () => {
+    saveAccountFilterSettings.mockRejectedValueOnce(
+      new NotFoundException('Account has no confirmed direct notification'),
+    );
+    await request(app.getHttpServer())
+      .put('/tweet-filter-settings/accounts/repost_only')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ filteringEnabled: true, categories: ['goods'] })
+      .expect(404);
+  });
+
+  it('lists direct notification sources without adding repost authors', async () => {
+    const accounts = new Map<
+      string,
+      {
+        authorHandle: string;
+        authorDisplayName: string;
+        profileImageUrl: null;
+        settings: null;
+      }
+    >();
+    saveSourceAccount.mockImplementation(
+      async (_userId, authorHandle: string, authorDisplayName: string) => {
+        accounts.set(authorHandle, {
+          authorHandle,
+          authorDisplayName,
+          profileImageUrl: null,
+          settings: null,
+        });
+      },
+    );
+    listFilterAccounts.mockImplementation(async () => [...accounts.values()]);
+    findFilterSettings.mockResolvedValue({
+      filteringEnabled: true,
+      categories: ['goods'],
+    });
+
+    for (const notification of [
+      {
+        handle: 'repost_only',
+        id: '501',
+        tag: 'tweet-999',
+        text: 'グッズ予約は12/7まで',
+        status: 'accepted',
+      },
+      {
+        handle: 'followed',
+        id: '502',
+        tag: 'tweet-502',
+        text: 'グッズ予約は12/7まで',
+        status: 'accepted',
+      },
+      {
+        handle: 'repost_target',
+        id: '503',
+        tag: 'tweet-503',
+        text: 'グッズ予約は12/7まで',
+        scribeTarget: 'retweet',
+        status: 'accepted',
+      },
+      {
+        handle: 'filtered_source',
+        id: '504',
+        tag: 'tweet-504',
+        text: 'グッズ予約受付開始',
+        status: 'ignored',
+      },
+    ]) {
+      await request(app.getHttpServer())
+        .post(`/webhooks/x/${user.id}/signed-route`)
+        .send({
+          title: '公式',
+          body: notification.text,
+          data: {
+            type: 'tweet',
+            uri: `/${notification.handle}/status/${notification.id}`,
+            tag: notification.tag,
+            scribe_target: notification.scribeTarget,
+          },
+        })
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe(notification.status));
+    }
+    await request(app.getHttpServer())
+      .get('/tweet-filter-settings/accounts')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(
+          body.map((account: { authorHandle: string }) => account.authorHandle),
+        ).toEqual(['followed', 'filtered_source']);
+      });
+    expect(saveTweet).toHaveBeenCalledTimes(3);
+  });
 
   it('/tweet-filter-settings/accounts manages account overrides', async () => {
     listFilterAccounts.mockResolvedValueOnce([

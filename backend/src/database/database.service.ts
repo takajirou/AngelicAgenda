@@ -5,6 +5,11 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Pool, type PoolClient, type QueryResultRow } from 'pg';
+import {
+  repostBodyPattern,
+  repostTitlePattern,
+} from '../tweets/direct-notification-evidence.js';
+import { backfillConfirmedSourceAccountsSql } from '../tweets/notification-source-accounts.sql.js';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -116,6 +121,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         CHECK (author_handle ~ '^[a-z0-9_]{1,15}$')
       )
     `);
+    await client.query(`
+      ALTER TABLE user_tweet_source_accounts
+      ADD COLUMN IF NOT EXISTS direct_notification_confirmed boolean NOT NULL DEFAULT false
+    `);
+    await client.query(backfillConfirmedSourceAccountsSql, [
+      repostTitlePattern,
+      repostBodyPattern,
+    ]);
     await client.query(`
       CREATE TABLE IF NOT EXISTS user_tweet_filter_settings (
         user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
