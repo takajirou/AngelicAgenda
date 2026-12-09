@@ -246,7 +246,7 @@ describe('TweetContentService', () => {
     expect(repository.save).toHaveBeenCalledOnce();
   });
 
-  it('ignores a tweet that does not match the selected category', async () => {
+  it('preserves a tweet that does not match the current display category', async () => {
     findFilterSettings.mockResolvedValueOnce({
       filteringEnabled: true,
       categories: ['goods'],
@@ -262,22 +262,19 @@ describe('TweetContentService', () => {
           tag: 'tweet-125',
         },
       }),
-    ).resolves.toEqual({
-      status: 'ignored',
-      reason: 'filtered_by_preferences',
-    });
-    expect(repository.save).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({ status: 'accepted' });
+    expect(repository.save).toHaveBeenCalledOnce();
     expect(repository.saveSourceAccount).toHaveBeenCalledWith(
       userId,
       'official',
       '公式',
       new Date('2026-10-29T12:00:00.000Z'),
     );
-    expect(getProfileByUsername).not.toHaveBeenCalled();
+    expect(getProfileByUsername).toHaveBeenCalledOnce();
   });
 
   it.each(['ライブチケットの先行受付開始', 'グッズの予約販売開始'])(
-    'excludes undated announcements when filtering: %s',
+    'preserves undated announcements for later filter changes: %s',
     async (text) => {
       findFilterSettings.mockResolvedValueOnce({
         filteringEnabled: true,
@@ -289,11 +286,8 @@ describe('TweetContentService', () => {
           body: text,
           data: { type: 'tweet', uri: 'https://x.com/official/status/126' },
         }),
-      ).resolves.toEqual({
-        status: 'ignored',
-        reason: 'filtered_by_preferences',
-      });
-      expect(repository.save).not.toHaveBeenCalled();
+      ).resolves.toMatchObject({ status: 'accepted' });
+      expect(repository.save).toHaveBeenCalledOnce();
     },
   );
 
@@ -357,7 +351,7 @@ describe('TweetContentService', () => {
     },
   );
 
-  it('registers a direct source before an undated post is excluded', async () => {
+  it('registers a direct source and preserves its undated post', async () => {
     findFilterSettings.mockResolvedValueOnce({
       filteringEnabled: true,
       categories: ['goods'],
@@ -368,17 +362,14 @@ describe('TweetContentService', () => {
         body: 'グッズの販売を開始します',
         data: { type: 'tweet', uri: '/official/status/456', tag: 'tweet-456' },
       }),
-    ).resolves.toEqual({
-      status: 'ignored',
-      reason: 'filtered_by_preferences',
-    });
+    ).resolves.toMatchObject({ status: 'accepted' });
     expect(repository.saveSourceAccount).toHaveBeenCalledWith(
       userId,
       'official',
       '公式',
       new Date('2026-10-29T12:00:00.000Z'),
     );
-    expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.save).toHaveBeenCalledOnce();
   });
 
   it('serializes dates when listing saved tweets', async () => {

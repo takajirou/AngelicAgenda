@@ -229,20 +229,24 @@ components:
         authToken: { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
         ct0: { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
     TweetFilterSettings:
-      description: 絞り込み有効時は、選択カテゴリの行動語・対象語に加え、投稿本文から有効な日付表現を抽出できる告知のみを受信・表示する。発信元名やURL内だけの日付は対象外。
+      description: 有効な投稿通知は保存し、一覧取得時に選択した種類のいずれかへ一致する告知を表示する。requireDateがtrueの場合のみ本文の日付表現を必須とする。省略時は旧クライアント互換のためtrue。新規利用者の既定設定はfalse。
       type: object
       additionalProperties: false
       required: [filteringEnabled, categories]
       properties:
         filteringEnabled: { type: boolean }
+        requireDate:
+          type: boolean
+          default: true
+          description: trueの場合は本文から日付を抽出できる告知だけを表示。falseは日時未確定の告知も対象。省略時は旧仕様のtrue。
         categories:
           type: array
           minItems: 1
-          maxItems: 2
+          maxItems: 31
           uniqueItems: true
           items:
             type: string
-            enum: [live_ticket, goods]
+            enum: [live_ticket, goods, media_appearance, event, live_performance, livestream, video_release, music_release, screen_release, publication, media_article, fan_meet, exhibition, popup_store, collaboration, new_product, restock, sale, purchase_bonus, giveaway, fanclub, voting, recruitment, game_release, game_event, competition, service_update, digital_product, reservation, important_update, activity_update]
     TweetFilterAccountSettings:
       type: object
       additionalProperties: false
@@ -260,14 +264,18 @@ components:
         authorDisplayName: { type: string }
         profileImageUrl: { type: [string, 'null'], format: uri }
         filteringEnabled: { type: boolean }
+        requireDate:
+          type: boolean
+          default: true
+          description: trueの場合は本文から日付を抽出できる告知だけを表示。falseは日時未確定の告知も対象。省略時は旧仕様のtrue。
         categories:
           type: array
           minItems: 1
-          maxItems: 2
+          maxItems: 31
           uniqueItems: true
           items:
             type: string
-            enum: [live_ticket, goods]
+            enum: [live_ticket, goods, media_appearance, event, live_performance, livestream, video_release, music_release, screen_release, publication, media_article, fan_meet, exhibition, popup_store, collaboration, new_product, restock, sale, purchase_bonus, giveaway, fanclub, voting, recruitment, game_release, game_event, competition, service_update, digital_product, reservation, important_update, activity_update]
         isOverridden: { type: boolean }
     TweetContent:
       type: object

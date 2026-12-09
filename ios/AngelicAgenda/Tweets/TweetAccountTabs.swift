@@ -5,7 +5,8 @@ struct TweetAccountTabs: View {
     let selectedAuthorHandle: String?
     let isUpdating: Bool
     let onSelect: (String?) -> Void
-    let onFilter: (TweetFilterAccountSettings, TweetFilterPreset) -> Void
+    let onFilter: (TweetFilterAccountSettings, TweetFilterSettings) -> Void
+    let onEditFilter: (TweetFilterAccountSettings) -> Void
     let onResetFilter: (TweetFilterAccountSettings) -> Void
 
     var body: some View {
@@ -68,39 +69,63 @@ struct TweetAccountTabs: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityIdentifier("account-tab-\(account.authorHandle.lowercased())")
 
-            Menu {
-                Section("\(account.authorDisplayName)の絞り込み") {
-                    ForEach(TweetFilterPreset.allCases) { preset in
-                        Button {
-                            onFilter(account, preset)
-                        } label: {
-                            if preset.matches(account) {
-                                Label(preset.title, systemImage: "checkmark")
-                            } else {
-                                Text(preset.title)
-                            }
-                        }
-                    }
-                }
-                if account.isOverridden {
-                    Button("既定の設定に戻す") { onResetFilter(account) }
-                }
-                Text("告知の絞り込みでは、本文に日付がある投稿を表示します")
-            } label: {
-                Image(systemName: "triangle.fill")
-                    .font(.system(size: 12))
-                    .rotationEffect(.degrees(180))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 44, minHeight: 56)
-                    .contentShape(Rectangle())
-            }
-            .disabled(isUpdating)
-            .accessibilityLabel("\(account.authorDisplayName)の絞り込み")
-            .accessibilityValue(TweetFilterPreset.allCases.first { $0.matches(account) }?.title ?? "")
-            .accessibilityIdentifier("account-filter-\(account.authorHandle.lowercased())")
+            filterMenu(for: account)
+                .disabled(isUpdating)
+                .accessibilityLabel("\(account.authorDisplayName)の絞り込み")
+                .accessibilityValue(account.summary)
+                .accessibilityIdentifier("account-filter-\(account.authorHandle.lowercased())")
         }
         .padding(.bottom, 10)
         .overlay(alignment: .bottom) { underline(isSelected: isSelected) }
+    }
+
+    private func filterMenu(for account: TweetFilterAccountSettings) -> some View {
+        Menu {
+            Section("\(account.authorDisplayName)の絞り込み") {
+                Button("すべてのポスト") {
+                    onFilter(account, TweetFilterSettings(
+                        filteringEnabled: false, categories: account.categories, requireDate: account.requireDate
+                    ))
+                }
+                Button("告知をすべて選択") {
+                    onFilter(account, TweetFilterSettings(
+                        filteringEnabled: true, categories: TweetFilterCategory.allCases, requireDate: account.requireDate
+                    ))
+                }
+            }
+            ForEach(TweetFilterGroup.allCases) { group in
+                Menu(group.title) {
+                    ForEach(group.categories) { category in
+                        Toggle(category.title, isOn: Binding(
+                            get: { account.filteringEnabled && account.categories.contains(category) },
+                            set: { onFilter(account, account.selecting(category, selected: $0)) }
+                        ))
+                        .menuActionDismissBehavior(.disabled)
+                        .disabled(account.filteringEnabled && account.categories.count == 1 && account.categories.contains(category))
+                    }
+                }
+            }
+            Toggle("本文に日付がある告知だけ", isOn: Binding(
+                get: { account.requireDate },
+                set: { value in
+                    onFilter(account, TweetFilterSettings(
+                        filteringEnabled: account.filteringEnabled, categories: account.categories, requireDate: value
+                    ))
+                }
+            ))
+            .menuActionDismissBehavior(.disabled)
+            Button("まとめて選択・編集") { onEditFilter(account) }
+            if account.isOverridden {
+                Button("既定の設定に戻す") { onResetFilter(account) }
+            }
+        } label: {
+            Image(systemName: "triangle.fill")
+                .font(.system(size: 12))
+                .rotationEffect(.degrees(180))
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 56)
+                .contentShape(Rectangle())
+        }
     }
 
     private func underline(isSelected: Bool) -> some View {

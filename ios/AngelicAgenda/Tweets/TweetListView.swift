@@ -7,6 +7,7 @@ struct TweetListView: View {
     let session: AppSession
     @State private var pendingDestructiveAction: DestructiveAction?
     @State private var isFilterSettingsPresented = false
+    @State private var editingFilterAccount: TweetFilterAccountSettings?
 
     var body: some View {
         NavigationStack {
@@ -52,8 +53,12 @@ struct TweetListView: View {
                         selectedAuthorHandle: viewModel.selectedAuthorHandle,
                         isUpdating: filterSettings.isLoading || filterSettings.isSaving || viewModel.isLoading,
                         onSelect: viewModel.selectAccount,
-                        onFilter: { account, preset in
-                            Task { await applyFilter(preset, to: account) }
+                        onFilter: { account, settings in
+                            Task { await applyFilter(settings, to: account) }
+                        },
+                        onEditFilter: { account in
+                            viewModel.selectAccount(account.authorHandle)
+                            editingFilterAccount = account
                         },
                         onResetFilter: { account in
                             Task { await resetFilter(for: account) }
@@ -115,6 +120,19 @@ struct TweetListView: View {
                     Task { await load() }
                 }
             }
+            .sheet(item: $editingFilterAccount) { account in
+                NavigationStack {
+                    TweetFilterAccountSettingsView(
+                        account: account, viewModel: filterSettings, session: session,
+                        onSaved: { Task { await loadTweets() } }
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("キャンセル") { editingFilterAccount = nil }
+                        }
+                    }
+                }
+            }
             .task(id: session.token) {
                 await load()
             }
@@ -170,12 +188,13 @@ struct TweetListView: View {
         )
     }
 
-    private func applyFilter(_ preset: TweetFilterPreset, to account: TweetFilterAccountSettings) async {
+    private func applyFilter(_ settings: TweetFilterSettings, to account: TweetFilterAccountSettings) async {
         viewModel.selectAccount(account.authorHandle)
         let saved = await filterSettings.saveAccount(
             authorHandle: account.authorHandle,
-            filteringEnabled: preset.settings.filteringEnabled,
-            selectedCategories: Set(preset.settings.categories),
+            filteringEnabled: settings.filteringEnabled,
+            selectedCategories: Set(settings.categories),
+            requireDate: settings.requireDate,
             serverURL: AngelicServerConfiguration.baseURL,
             authToken: session.token
         )

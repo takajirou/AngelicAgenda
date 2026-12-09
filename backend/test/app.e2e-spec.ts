@@ -18,6 +18,7 @@ import { AppModule } from '../src/app.module.js';
 import type { TweetContent } from '../src/tweets/tweet-content.model.js';
 import { TweetContentRepository } from '../src/tweets/tweet-content.repository.js';
 import { XProfileService } from '../src/x-profiles/x-profile.service.js';
+import { tweetFilterCategories } from '../src/tweet-filters/tweet-filter.model.js';
 import { TweetFilterSettingsRepository } from '../src/tweet-filters/tweet-filter-settings.repository.js';
 
 describe('AppController (e2e)', () => {
@@ -247,15 +248,15 @@ describe('AppController (e2e)', () => {
     expect(saveTweet).not.toHaveBeenCalled();
   });
 
-  it('/webhooks/x and /tweets apply dated-announcement filters and expose card dates', async () => {
+  it('/webhooks/x preserves posts while /tweets applies dated display filters', async () => {
     findFilterSettings.mockResolvedValue({
       filteringEnabled: true,
       categories: ['goods'],
     });
     for (const [tweetId, text, expectedStatus] of [
-      ['201', 'グッズの予約販売を開始しました', 'ignored'],
+      ['201', 'グッズの予約販売を開始しました', 'accepted'],
       ['202', 'グッズの予約販売は12/7 23:59まで', 'accepted'],
-      ['203', 'ライブチケット先行受付は12/7まで', 'ignored'],
+      ['203', 'ライブチケット先行受付は12/7まで', 'accepted'],
     ]) {
       await request(app.getHttpServer())
         .post(`/webhooks/x/${user.id}/signed-route`)
@@ -270,8 +271,8 @@ describe('AppController (e2e)', () => {
         .expect(200)
         .expect(({ body }) => expect(body.status).toBe(expectedStatus));
     }
-    expect(saveTweet).toHaveBeenCalledOnce();
-    const savedTweet = saveTweet.mock.calls[0][1] as TweetContent;
+    expect(saveTweet).toHaveBeenCalledTimes(3);
+    const savedTweet = saveTweet.mock.calls[1][1] as TweetContent;
     findLatestTweets.mockResolvedValueOnce([
       { ...savedTweet, tweetId: '200', text: 'グッズの予約販売を開始しました' },
       savedTweet,
@@ -297,7 +298,8 @@ describe('AppController (e2e)', () => {
       .expect(200)
       .expect({
         filteringEnabled: false,
-        categories: ['live_ticket', 'goods'],
+        requireDate: false,
+        categories: tweetFilterCategories,
       });
 
     await request(app.getHttpServer())
@@ -305,12 +307,111 @@ describe('AppController (e2e)', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send({ filteringEnabled: true, categories: ['goods'] })
       .expect(200)
-      .expect({ filteringEnabled: true, categories: ['goods'] });
+      .expect({
+        filteringEnabled: true,
+        requireDate: true,
+        categories: ['goods'],
+      });
 
     expect(saveFilterSettings).toHaveBeenCalledWith(user.id, {
       filteringEnabled: true,
+      requireDate: true,
       categories: ['goods'],
     });
+  });
+
+  it('saves all 31 categories and an independent date condition', async () => {
+    const settings = {
+      filteringEnabled: true,
+      requireDate: false,
+      categories: [...tweetFilterCategories],
+    };
+    await request(app.getHttpServer())
+      .put('/tweet-filter-settings')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send(settings)
+      .expect(200)
+      .expect(settings);
+    expect(saveFilterSettings).toHaveBeenCalledWith(user.id, settings);
+    await request(app.getHttpServer())
+      .put('/tweet-filter-settings/accounts/Official')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send(settings)
+      .expect(200)
+      .expect(settings);
+    expect(saveAccountFilterSettings).toHaveBeenCalledWith(
+      user.id,
+      'official',
+      settings,
+    );
+  });
+
+  it.each([
+    { filteringEnabled: true, categories: [] },
+    { filteringEnabled: true, categories: ['event', 'event'] },
+    {
+      filteringEnabled: true,
+      categories: ['media_appearance'],
+      requireDate: 'false',
+    },
+    { filteringEnabled: true, categories: ['event'], requireDate: null },
+  ])('rejects invalid filter settings: %j', async (settings) => {
+    await request(app.getHttpServer())
+      .put('/tweet-filter-settings')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send(settings)
+      .expect(400);
+    expect(saveFilterSettings).not.toHaveBeenCalled();
+  });
+
+  it('shows undated appearances and events when selected, using OR between categories', async () => {
+    const defaults = {
+      filteringEnabled: true,
+      requireDate: false,
+      categories: ['media_appearance', 'event'],
+    };
+    findFilterSettings.mockResolvedValue(defaults);
+    const rows = [
+      { id: '601', text: 'テレビ番組出演が決定しました' },
+      { id: '602', text: 'トークショー開催決定' },
+      { id: '603', text: 'グッズの予約販売を開始します' },
+    ];
+    for (const row of rows) {
+      await request(app.getHttpServer())
+        .post(`/webhooks/x/${user.id}/signed-route`)
+        .send({
+          title: '公式',
+          body: row.text,
+          data: { type: 'tweet', uri: `/official/status/${row.id}` },
+        })
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe('accepted'));
+    }
+    findLatestTweets.mockResolvedValue(
+      saveTweet.mock.calls.map((call) => call[1] as TweetContent),
+    );
+    await request(app.getHttpServer())
+      .get('/tweets')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.map((tweet: { tweetId: string }) => tweet.tweetId)).toEqual(
+          ['601', '602'],
+        );
+        expect(
+          body.every(
+            (tweet: { announcementDates: unknown[] }) =>
+              tweet.announcementDates.length === 0,
+          ),
+        ).toBe(true);
+      });
+    findFilterSettings.mockResolvedValue({ ...defaults, requireDate: true });
+    await request(app.getHttpServer())
+      .get('/tweets')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect([]);
+    expect(saveTweet).toHaveBeenCalledTimes(3);
   });
 
   it('/tweet-filter-settings rejects unsupported categories', () =>
@@ -392,7 +493,7 @@ describe('AppController (e2e)', () => {
         id: '504',
         tag: 'tweet-504',
         text: 'グッズ予約受付開始',
-        status: 'ignored',
+        status: 'accepted',
       },
     ]) {
       await request(app.getHttpServer())
@@ -419,7 +520,7 @@ describe('AppController (e2e)', () => {
           body.map((account: { authorHandle: string }) => account.authorHandle),
         ).toEqual(['followed', 'filtered_source']);
       });
-    expect(saveTweet).toHaveBeenCalledTimes(3);
+    expect(saveTweet).toHaveBeenCalledTimes(4);
   });
 
   it('/tweet-filter-settings/accounts manages account overrides', async () => {
@@ -441,7 +542,8 @@ describe('AppController (e2e)', () => {
           authorDisplayName: '公式アカウント',
           profileImageUrl: null,
           filteringEnabled: false,
-          categories: ['live_ticket', 'goods'],
+          requireDate: false,
+          categories: tweetFilterCategories,
           isOverridden: false,
         },
       ]);
@@ -451,11 +553,15 @@ describe('AppController (e2e)', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send({ filteringEnabled: true, categories: ['goods'] })
       .expect(200)
-      .expect({ filteringEnabled: true, categories: ['goods'] });
+      .expect({
+        filteringEnabled: true,
+        requireDate: true,
+        categories: ['goods'],
+      });
     expect(saveAccountFilterSettings).toHaveBeenCalledWith(
       user.id,
       'official',
-      { filteringEnabled: true, categories: ['goods'] },
+      { filteringEnabled: true, requireDate: true, categories: ['goods'] },
     );
 
     await request(app.getHttpServer())

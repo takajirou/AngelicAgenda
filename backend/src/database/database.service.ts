@@ -10,6 +10,7 @@ import {
   repostTitlePattern,
 } from '../tweets/direct-notification-evidence.js';
 import { backfillConfirmedSourceAccountsSql } from '../tweets/notification-source-accounts.sql.js';
+import { tweetFilterSettingsMigrationSql } from '../tweet-filters/tweet-filter-settings-migration.js';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -134,9 +135,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
         filtering_enabled boolean NOT NULL DEFAULT false,
         categories varchar(32)[] NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        CHECK (cardinality(categories) BETWEEN 1 AND 2),
-        CHECK (categories <@ ARRAY['live_ticket', 'goods']::varchar[])
+        updated_at timestamptz NOT NULL DEFAULT now()
       )
     `);
     await client.query(`
@@ -147,11 +146,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         categories varchar(32)[] NOT NULL,
         updated_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (user_id, author_handle),
-        CHECK (author_handle ~ '^[a-z0-9_]{1,15}$'),
-        CHECK (cardinality(categories) BETWEEN 1 AND 2),
-        CHECK (categories <@ ARRAY['live_ticket', 'goods']::varchar[])
+        CHECK (author_handle ~ '^[a-z0-9_]{1,15}$')
       )
     `);
+    await client.query(tweetFilterSettingsMigrationSql);
     await client.query(`
       CREATE TABLE IF NOT EXISTS x_user_profiles (
         x_user_id varchar(32) PRIMARY KEY,

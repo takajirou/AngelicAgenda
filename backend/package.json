@@ -8,6 +8,8 @@
   "type": "module",
   "scripts": {
     "build": "nest build",
+    "generate:filters": "node ../scripts/generate-tweet-filter-categories.mjs",
+    "check:filters": "node ../scripts/generate-tweet-filter-categories.mjs --check",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",

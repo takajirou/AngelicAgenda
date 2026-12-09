@@ -52,6 +52,9 @@ export class TweetFilterSettingsService {
       profileImageUrl: account.profileImageUrl,
       filteringEnabled:
         account.settings?.filteringEnabled ?? defaultSettings.filteringEnabled,
+      requireDate: account.settings
+        ? (account.settings.requireDate ?? true)
+        : (defaultSettings.requireDate ?? true),
       categories: [
         ...(account.settings?.categories ?? defaultSettings.categories),
       ],
@@ -65,6 +68,7 @@ export class TweetFilterSettingsService {
   ): Promise<TweetFilterSettings> {
     return this.repository.save(userId, {
       filteringEnabled: settings.filteringEnabled,
+      requireDate: settings.requireDate ?? true,
       categories: [...settings.categories],
     });
   }
@@ -79,6 +83,7 @@ export class TweetFilterSettingsService {
       this.normalizeAuthorHandle(authorHandle),
       {
         filteringEnabled: settings.filteringEnabled,
+        requireDate: settings.requireDate ?? true,
         categories: [...settings.categories],
       },
     );
@@ -94,6 +99,7 @@ export class TweetFilterSettingsService {
   private defaultSettings(): TweetFilterSettings {
     return {
       filteringEnabled: false,
+      requireDate: false,
       categories: [...tweetFilterCategories],
     };
   }

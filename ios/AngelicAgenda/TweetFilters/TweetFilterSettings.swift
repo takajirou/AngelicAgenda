@@ -1,58 +1,18 @@
 import Foundation
 
-enum TweetFilterCategory: String, Codable, CaseIterable, Identifiable, Sendable {
-    case liveTicket = "live_ticket"
-    case goods
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .liveTicket: "ライブチケット"
-        case .goods: "グッズ告知"
-        }
-    }
-
-    var explanation: String {
-        switch self {
-        case .liveTicket: "本文に日付がある先行抽選、一般発売、申込受付など"
-        case .goods: "本文に日付がある予約販売、受注生産、物販、再販など"
-        }
-    }
-}
-
 struct TweetFilterSettings: Codable, Equatable, Sendable {
     var filteringEnabled: Bool
     var categories: [TweetFilterCategory]
+    var requireDate = true
 }
 
-enum TweetFilterPreset: String, CaseIterable, Identifiable {
-    case allPosts, liveTicket, goods, allAnnouncements
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .allPosts: "すべてのポスト"
-        case .liveTicket: TweetFilterCategory.liveTicket.title
-        case .goods: TweetFilterCategory.goods.title
-        case .allAnnouncements: "チケットとグッズ"
-        }
-    }
-
-    var settings: TweetFilterSettings {
-        let categories: [TweetFilterCategory]
-        switch self {
-        case .allPosts, .allAnnouncements: categories = TweetFilterCategory.allCases
-        case .liveTicket: categories = [.liveTicket]
-        case .goods: categories = [.goods]
-        }
-        return TweetFilterSettings(filteringEnabled: self != .allPosts, categories: categories)
-    }
-
-    func matches(_ account: TweetFilterAccountSettings) -> Bool {
-        account.filteringEnabled == settings.filteringEnabled
-            && (!account.filteringEnabled || Set(account.categories) == Set(settings.categories))
+extension TweetFilterSettings {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        filteringEnabled = try container.decode(Bool.self, forKey: .filteringEnabled)
+        categories = try container.decode([TweetFilterCategory].self, forKey: .categories)
+        // 旧サーバーは日付必須だったため、フィールドがない場合はその条件を引き継ぐ。
+        requireDate = try container.decodeIfPresent(Bool.self, forKey: .requireDate) ?? true
     }
 }
 
@@ -63,6 +23,45 @@ struct TweetFilterAccountSettings: Codable, Equatable, Identifiable, Sendable {
     var filteringEnabled: Bool
     var categories: [TweetFilterCategory]
     var isOverridden: Bool
+    var requireDate = true
 
     var id: String { authorHandle }
+
+    var summary: String {
+        guard filteringEnabled else { return "すべてのポスト" }
+        let names = categories.prefix(2).map(\.title).joined(separator: "・")
+        let remaining = categories.count - 2
+        return names + (remaining > 0 ? " ほか\(remaining)種類" : "")
+            + (requireDate ? "・日付ありのみ" : "")
+    }
+
+    func selecting(_ category: TweetFilterCategory, selected: Bool) -> TweetFilterSettings {
+        guard filteringEnabled || selected else {
+            return TweetFilterSettings(filteringEnabled: false, categories: categories, requireDate: requireDate)
+        }
+        var selection = filteringEnabled ? Set(categories) : []
+        if selected {
+            selection.insert(category)
+        } else if selection.count > 1 {
+            selection.remove(category)
+        }
+        return TweetFilterSettings(
+            filteringEnabled: true,
+            categories: TweetFilterCategory.allCases.filter(selection.contains),
+            requireDate: requireDate
+        )
+    }
+}
+
+extension TweetFilterAccountSettings {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        authorHandle = try container.decode(String.self, forKey: .authorHandle)
+        authorDisplayName = try container.decode(String.self, forKey: .authorDisplayName)
+        profileImageUrl = try container.decodeIfPresent(URL.self, forKey: .profileImageUrl)
+        filteringEnabled = try container.decode(Bool.self, forKey: .filteringEnabled)
+        categories = try container.decode([TweetFilterCategory].self, forKey: .categories)
+        isOverridden = try container.decode(Bool.self, forKey: .isOverridden)
+        requireDate = try container.decodeIfPresent(Bool.self, forKey: .requireDate) ?? true
+    }
 }

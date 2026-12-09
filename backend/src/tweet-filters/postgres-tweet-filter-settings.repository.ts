@@ -10,6 +10,7 @@ import { TweetFilterSettingsRepository } from './tweet-filter-settings.repositor
 
 interface TweetFilterSettingsRow {
   filtering_enabled: boolean;
+  require_date: boolean;
   categories: TweetFilterCategory[];
 }
 
@@ -22,6 +23,7 @@ interface TweetFilterAccountSourceRow {
   author_display_name: string;
   profile_image_url: string | null;
   filtering_enabled: boolean | null;
+  require_date: boolean | null;
   categories: TweetFilterCategory[] | null;
 }
 
@@ -33,7 +35,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
 
   async find(userId: string): Promise<TweetFilterSettings | null> {
     const result = await this.database.query<TweetFilterSettingsRow>(
-      `SELECT filtering_enabled, categories
+      `SELECT filtering_enabled, require_date, categories
        FROM user_tweet_filter_settings
        WHERE user_id = $1`,
       [userId],
@@ -47,14 +49,20 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
   ): Promise<TweetFilterSettings> {
     const result = await this.database.query<TweetFilterSettingsRow>(
       `INSERT INTO user_tweet_filter_settings (
-         user_id, filtering_enabled, categories, updated_at
-       ) VALUES ($1, $2, $3, now())
+         user_id, filtering_enabled, categories, require_date, updated_at
+       ) VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (user_id) DO UPDATE SET
          filtering_enabled = EXCLUDED.filtering_enabled,
          categories = EXCLUDED.categories,
+         require_date = EXCLUDED.require_date,
          updated_at = now()
-       RETURNING filtering_enabled, categories`,
-      [userId, settings.filteringEnabled, settings.categories],
+       RETURNING filtering_enabled, require_date, categories`,
+      [
+        userId,
+        settings.filteringEnabled,
+        settings.categories,
+        settings.requireDate ?? true,
+      ],
     );
     const saved = result.rows[0];
     if (!saved) throw new Error('Tweet filter settings were not saved');
@@ -66,7 +74,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     authorHandle: string,
   ): Promise<TweetFilterSettings | null> {
     const result = await this.database.query<TweetFilterSettingsRow>(
-      `SELECT settings.filtering_enabled, settings.categories
+      `SELECT settings.filtering_enabled, settings.require_date, settings.categories
        FROM user_tweet_filter_account_settings settings
        JOIN user_tweet_source_accounts account
          ON account.user_id = settings.user_id
@@ -82,7 +90,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     userId: string,
   ): Promise<ReadonlyMap<string, TweetFilterSettings>> {
     const result = await this.database.query<TweetFilterAccountRow>(
-      `SELECT settings.author_handle, settings.filtering_enabled, settings.categories
+      `SELECT settings.author_handle, settings.filtering_enabled, settings.require_date, settings.categories
        FROM user_tweet_filter_account_settings settings
        JOIN user_tweet_source_accounts account
          ON account.user_id = settings.user_id
@@ -102,6 +110,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
          account.author_display_name,
          profile.profile_image_url,
          settings.filtering_enabled,
+         settings.require_date,
          settings.categories
        FROM user_tweet_source_accounts account
        LEFT JOIN user_tweet_filter_account_settings settings
@@ -129,6 +138,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
           ? null
           : {
               filteringEnabled: row.filtering_enabled,
+              requireDate: row.require_date ?? true,
               categories: row.categories,
             },
     }));
@@ -141,17 +151,24 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
   ): Promise<TweetFilterSettings> {
     const result = await this.database.query<TweetFilterSettingsRow>(
       `INSERT INTO user_tweet_filter_account_settings (
-         user_id, author_handle, filtering_enabled, categories, updated_at
-       ) SELECT $1::uuid, $2::varchar, $3::boolean, $4::varchar[], now()
+         user_id, author_handle, filtering_enabled, categories, require_date, updated_at
+       ) SELECT $1::uuid, $2::varchar, $3::boolean, $4::varchar[], $5::boolean, now()
          FROM user_tweet_source_accounts account
          WHERE account.user_id = $1 AND account.author_handle = $2
            AND account.direct_notification_confirmed
        ON CONFLICT (user_id, author_handle) DO UPDATE SET
          filtering_enabled = EXCLUDED.filtering_enabled,
          categories = EXCLUDED.categories,
+         require_date = EXCLUDED.require_date,
          updated_at = now()
-       RETURNING filtering_enabled, categories`,
-      [userId, authorHandle, settings.filteringEnabled, settings.categories],
+       RETURNING filtering_enabled, require_date, categories`,
+      [
+        userId,
+        authorHandle,
+        settings.filteringEnabled,
+        settings.categories,
+        settings.requireDate ?? true,
+      ],
     );
     const saved = result.rows[0];
     if (!saved)
@@ -172,6 +189,7 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
   private mapRow(row: TweetFilterSettingsRow): TweetFilterSettings {
     return {
       filteringEnabled: row.filtering_enabled,
+      requireDate: row.require_date,
       categories: row.categories,
     };
   }

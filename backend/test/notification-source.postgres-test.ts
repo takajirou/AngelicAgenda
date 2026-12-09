@@ -159,6 +159,7 @@ describe('confirmed notification source accounts (PostgreSQL)', () => {
     });
     expect(await settings.findAccount(userId, 'direct_only')).toEqual({
       filteringEnabled: true,
+      requireDate: true,
       categories: ['goods'],
     });
     expect(
@@ -171,5 +172,40 @@ describe('confirmed notification source accounts (PostgreSQL)', () => {
         categories: ['goods'],
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('round-trips new categories and independent date flags for defaults and account overrides', async () => {
+    await tweets.saveSourceAccount(
+      userId,
+      'official',
+      '公式',
+      new Date('2026-12-09T00:00:00Z'),
+    );
+    const defaults = {
+      filteringEnabled: true,
+      requireDate: false,
+      categories: ['media_appearance', 'event', 'important_update'] as const,
+    };
+    const override = {
+      filteringEnabled: true,
+      requireDate: true,
+      categories: ['livestream', 'game_event'] as const,
+    };
+    await settings.save(userId, {
+      ...defaults,
+      categories: [...defaults.categories],
+    });
+    await settings.saveAccount(userId, 'official', {
+      ...override,
+      categories: [...override.categories],
+    });
+    expect(await settings.find(userId)).toEqual(defaults);
+    expect(await settings.findAccount(userId, 'official')).toEqual(override);
+    expect((await settings.listAccounts(userId))[0].settings).toEqual(override);
+    expect(await settings.find(otherUserId)).toBeNull();
+    expect(await settings.findAccount(otherUserId, 'official')).toBeNull();
+    await settings.deleteAccount(userId, 'official');
+    expect((await settings.listAccounts(userId))[0].settings).toBeNull();
+    expect(await settings.find(userId)).toEqual(defaults);
   });
 });
