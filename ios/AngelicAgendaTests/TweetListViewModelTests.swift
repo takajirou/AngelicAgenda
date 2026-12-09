@@ -3,6 +3,46 @@ import XCTest
 
 @MainActor
 final class TweetListViewModelTests: XCTestCase {
+    func testEachAccountPageKeepsItsOwnPostsWithoutChangingSelection() async throws {
+        let tweets = [
+            makeTweet(id: "1", handle: "Novelbright"),
+            makeTweet(id: "2", handle: "natori"),
+            makeTweet(id: "3", handle: "NOVELBRIGHT"),
+            makeTweet(id: "4", handle: nil)
+        ]
+        let subject = TweetListViewModel(client: TweetContentClientSpy(result: .success(tweets)))
+        await subject.load(
+            serverURL: try XCTUnwrap(URL(string: "https://example.com")),
+            authToken: "token"
+        )
+        subject.selectAccount("novelbright")
+
+        XCTAssertEqual(subject.tweets(forAccount: "Natori").map(\.id), ["2"])
+        XCTAssertEqual(subject.tweets(forAccount: "NovelBright").map(\.id), ["1", "3"])
+        XCTAssertEqual(subject.tweets(forAccount: nil), tweets)
+        XCTAssertTrue(subject.tweets(forAccount: "no_posts_yet").isEmpty)
+        XCTAssertEqual(subject.selectedAuthorHandle, "novelbright")
+        XCTAssertEqual(subject.visibleTweets.map(\.id), ["1", "3"])
+    }
+
+    func testAccountListChangesKeepExistingSelectionAndRestoreAllIfItDisappears() {
+        let subject = TweetListViewModel(client: TweetContentClientSpy(result: .success([])))
+        subject.selectAccount("novelbright")
+
+        subject.reconcileAccountSelection(authorHandles: ["Novelbright", "natori"])
+        XCTAssertEqual(subject.selectedAuthorHandle, "novelbright")
+
+        subject.reconcileAccountSelection(authorHandles: ["natori"])
+        XCTAssertNil(subject.selectedAuthorHandle)
+
+        subject.reconcileAccountSelection(authorHandles: [])
+        XCTAssertNil(subject.selectedAuthorHandle)
+
+        subject.selectAccount("natori")
+        subject.reconcileAccountSelection(authorHandles: [])
+        XCTAssertNil(subject.selectedAuthorHandle)
+    }
+
     func testAccountSelectionShowsOnlyMatchingHandleAndAllRestoresEveryTweet() async throws {
         let tweets = [
             makeTweet(id: "1", handle: "Novelbright"),

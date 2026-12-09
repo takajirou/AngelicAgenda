@@ -12,46 +12,20 @@ struct TweetListView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Group {
-                    if viewModel.isLoading && viewModel.tweets.isEmpty {
-                        ProgressView("告知を読み込んでいます")
-                    } else if let errorMessage = viewModel.errorMessage, viewModel.tweets.isEmpty {
-                        ContentUnavailableView {
-                            Label("告知を取得できません", systemImage: "exclamationmark.triangle")
-                        } description: {
-                            Text(errorMessage)
-                        } actions: {
-                            Button("再試行") {
-                                Task { await load() }
-                            }
-                        }
-                    } else if viewModel.visibleTweets.isEmpty {
-                        ContentUnavailableView {
-                            Label("告知はまだありません", systemImage: "bell.badge")
-                        } description: {
-                            Text(viewModel.selectedAuthorHandle == nil
-                                 ? "Xから受信したポストがここに表示されます"
-                                 : "このアカウントの告知はまだありません。三角ボタンから絞り込みを変更できます。")
-                        } actions: {
-                            Button("再読み込み") {
-                                Task { await load() }
-                            }
-                        }
-                    } else {
-                        List(viewModel.visibleTweets) { tweet in
-                            TweetContentRow(tweet: tweet)
-                        }
-                        .listStyle(.plain)
-                        .refreshable {
-                            await load()
-                        }
-                    }
+            TabView(selection: selectedAccountPage) {
+                accountContent(for: nil)
+                    .tag(AccountPage.all)
+                ForEach(filterSettings.accounts) { account in
+                    accountContent(for: account.authorHandle)
+                        .tag(AccountPage.author(account.authorHandle.lowercased()))
                 }
-                .id(viewModel.selectedAuthorHandle)
-                .transition(reduceMotion ? .identity : .opacity)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .accessibilityIdentifier("account-pages")
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.selectedAuthorHandle)
+            .onChange(of: filterSettings.accounts.map(\.authorHandle)) { _, handles in
+                viewModel.reconcileAccountSelection(authorHandles: handles)
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     TweetAccountTabs(
@@ -180,6 +154,57 @@ struct TweetListView: View {
         }
     }
 
+    private var selectedAccountPage: Binding<AccountPage> {
+        Binding(
+            get: { viewModel.selectedAuthorHandle.map(AccountPage.author) ?? .all },
+            set: { page in
+                switch page {
+                case .all: viewModel.selectAccount(nil)
+                case .author(let handle): viewModel.selectAccount(handle)
+                }
+            }
+        )
+    }
+
+    private func accountContent(for authorHandle: String?) -> some View {
+        let tweets = viewModel.tweets(forAccount: authorHandle)
+        return Group {
+            if viewModel.isLoading && viewModel.tweets.isEmpty {
+                ProgressView("告知を読み込んでいます")
+            } else if let errorMessage = viewModel.errorMessage, viewModel.tweets.isEmpty {
+                ContentUnavailableView {
+                    Label("告知を取得できません", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button("再試行") {
+                        Task { await load() }
+                    }
+                }
+            } else if tweets.isEmpty {
+                ContentUnavailableView {
+                    Label("告知はまだありません", systemImage: "bell.badge")
+                } description: {
+                    Text(authorHandle == nil
+                         ? "Xから受信したポストがここに表示されます"
+                         : "このアカウントの告知はまだありません。三角ボタンから絞り込みを変更できます。")
+                } actions: {
+                    Button("再読み込み") {
+                        Task { await load() }
+                    }
+                }
+            } else {
+                List(tweets) { tweet in
+                    TweetContentRow(tweet: tweet)
+                }
+                .listStyle(.plain)
+                .refreshable {
+                    await load()
+                }
+            }
+        }
+    }
+
     private func load() async {
         guard !filterSettings.isSaving else { return }
         async let tweets: () = loadTweets()
@@ -226,6 +251,11 @@ struct TweetListView: View {
             authentication.invalidateSession()
         }
     }
+}
+
+private enum AccountPage: Hashable {
+    case all
+    case author(String)
 }
 
 private enum DestructiveAction {

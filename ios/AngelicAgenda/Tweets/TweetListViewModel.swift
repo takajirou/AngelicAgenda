@@ -10,14 +10,26 @@ final class TweetListViewModel: ObservableObject {
     @Published private(set) var selectedAuthorHandle: String?
 
     var visibleTweets: [TweetContent] {
-        guard let selectedAuthorHandle else { return tweets }
+        tweets(forAccount: selectedAuthorHandle)
+    }
+
+    func tweets(forAccount authorHandle: String?) -> [TweetContent] {
+        guard let authorHandle else { return tweets }
+        let normalizedHandle = authorHandle.lowercased()
         return tweets.filter {
-            $0.authorHandle?.lowercased() == selectedAuthorHandle
+            $0.authorHandle?.lowercased() == normalizedHandle
         }
     }
 
     func selectAccount(_ authorHandle: String?) {
         selectedAuthorHandle = authorHandle?.lowercased()
+    }
+
+    func reconcileAccountSelection(authorHandles: [String]) {
+        guard let selectedAuthorHandle else { return }
+        if !authorHandles.contains(where: { $0.lowercased() == selectedAuthorHandle }) {
+            selectAccount(nil)
+        }
     }
 
     private let client: TweetContentClientProtocol
