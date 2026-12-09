@@ -3,6 +3,7 @@ import SwiftUI
 struct TweetAccountTabs: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectionNamespace
+    @State private var scrollPosition: String?
 
     let accounts: [TweetFilterAccountSettings]
     let selectedAuthorHandle: String?
@@ -13,40 +14,41 @@ struct TweetAccountTabs: View {
     let onResetFilter: (TweetFilterAccountSettings) -> Void
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(alignment: .bottom, spacing: 24) {
-                    Button {
-                        onSelect(nil)
-                    } label: {
-                        Text("全て")
-                            .font(.headline)
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 56)
-                            .padding(.bottom, 10)
-                            .overlay(alignment: .bottom) {
-                                underline(isSelected: selectedAuthorHandle == nil)
-                            }
-                    }
-                    .accessibilityAddTraits(selectedAuthorHandle == nil ? .isSelected : [])
-                    .accessibilityIdentifier("account-tab-all")
-                    .id("all")
+        ScrollView(.horizontal) {
+            HStack(alignment: .bottom, spacing: 24) {
+                Button {
+                    onSelect(nil)
+                } label: {
+                    Text("全て")
+                        .font(.headline)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 56)
+                        .padding(.bottom, 10)
+                        .overlay(alignment: .bottom) {
+                            underline(isSelected: selectedAuthorHandle == nil)
+                        }
+                }
+                .accessibilityAddTraits(selectedAuthorHandle == nil ? .isSelected : [])
+                .accessibilityIdentifier("account-tab-all")
+                .id(tabID(for: nil))
 
-                    ForEach(accounts) { account in
-                        accountTab(account)
-                            .id("account-\(account.authorHandle.lowercased())")
-                    }
-                }
-                .padding(.horizontal, 16)
-                .animation(selectionAnimation, value: selectedAuthorHandle)
-            }
-            .scrollIndicators(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
-            .onChange(of: selectedAuthorHandle) { _, handle in
-                withAnimation(selectionAnimation) {
-                    proxy.scrollTo(handle.map { "account-\($0)" } ?? "all", anchor: .center)
+                ForEach(accounts) { account in
+                    accountTab(account)
+                        .id(tabID(for: account.authorHandle))
                 }
             }
+            .padding(.horizontal, 16)
+            .animation(selectionAnimation, value: selectedAuthorHandle)
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollPosition(id: $scrollPosition, anchor: .center)
+        .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: selectedAuthorHandle, initial: true) { _, _ in
+            centerSelectedAccount()
+        }
+        .onChange(of: accounts.map(\.authorHandle)) { _, _ in
+            centerSelectedAccount()
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
@@ -129,6 +131,16 @@ struct TweetAccountTabs: View {
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 44, minHeight: 56)
                 .contentShape(Rectangle())
+        }
+    }
+
+    private func tabID(for authorHandle: String?) -> String {
+        authorHandle.map { "account-\($0.lowercased())" } ?? "all"
+    }
+
+    private func centerSelectedAccount() {
+        withAnimation(selectionAnimation) {
+            scrollPosition = tabID(for: selectedAuthorHandle)
         }
     }
 
