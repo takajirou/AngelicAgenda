@@ -134,7 +134,7 @@ if (-not $pgwebCheckSucceeded) {
     throw "pgweb check failed after 10 attempts: $($lastPgwebError.Exception.Message)"
 }
 
-# 旧単一ユーザー構成のvolumeには平文のX Cookieが残るため、
+# 旧単一ユーザー構成のボリュームには平文のX Cookieが残るため、
 # 新構成の起動確認後にComposeラベルで対象を限定して削除する。
 $legacyVolumes = @(
     docker volume ls --quiet `

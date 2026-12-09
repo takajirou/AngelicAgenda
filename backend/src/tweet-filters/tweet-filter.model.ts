@@ -6,7 +6,7 @@ import type { TweetFilterCategory } from './tweet-filter-categories.generated.js
 
 export interface TweetFilterSettings {
   filteringEnabled: boolean;
-  /** Missing in legacy clients/settings means the former date-only behavior. */
+  /** 旧クライアントや既存設定で省略された場合は、従来どおり日付のある告知だけを対象にする。 */
   requireDate?: boolean;
   categories: TweetFilterCategory[];
 }
