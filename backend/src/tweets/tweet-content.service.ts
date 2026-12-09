@@ -76,24 +76,7 @@ export class TweetContentService {
       );
     }
 
-    const settings = await this.filterSettings.findEffective(
-      userId,
-      reference.authorHandle,
-    );
-    if (settings?.filteringEnabled) {
-      const matchedCategories = this.classifier.classify(
-        text,
-        authorDisplayName,
-      );
-      const isSelected = matchedCategories.some((category) =>
-        settings.categories.includes(category),
-      );
-      if (!isSelected) {
-        this.logger.debug('X notification excluded by user filter settings');
-        return { status: 'ignored', reason: 'filtered_by_preferences' };
-      }
-    }
-
+    // 表示設定を変えて再確認できるよう、受信時には分類結果で破棄しない。
     const tweet: TweetContent = {
       tweetId: reference.tweetId,
       text,
@@ -149,12 +132,10 @@ export class TweetContentService {
         rules.defaultSettings;
       if (!settings.filteringEnabled) return true;
 
-      const categories = this.classifier.classify(
+      return this.classifier.matchesSettings(
         tweet.text,
         tweet.authorDisplayName,
-      );
-      return categories.some((category) =>
-        settings.categories.includes(category),
+        settings,
       );
     });
     return filteredTweets.slice(0, limit).map(serializeTweetContent);

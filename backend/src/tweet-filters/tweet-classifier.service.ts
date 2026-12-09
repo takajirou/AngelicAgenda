@@ -1,81 +1,55 @@
 import { Injectable } from '@nestjs/common';
-import type { TweetFilterCategory } from './tweet-filter.model.js';
+import type {
+  TweetFilterCategory,
+  TweetFilterSettings,
+} from './tweet-filter.model.js';
+import { tweetFilterCatalog } from './tweet-filter-categories.generated.js';
 import { extractAnnouncementDates } from './announcement-dates.js';
-
-interface CategoryRule {
-  category: TweetFilterCategory;
-  subjectTerms: readonly string[];
-  actionTerms: readonly string[];
-}
-
-const categoryRules: readonly CategoryRule[] = [
-  {
-    category: 'live_ticket',
-    subjectTerms: [
-      'ライブ',
-      'live',
-      '公演',
-      'コンサート',
-      'concert',
-      'ツアー',
-      'チケット',
-      'ticket',
-      'プレイガイド',
-    ],
-    actionTerms: [
-      '先行',
-      '抽選',
-      '受付',
-      '申込',
-      '申し込み',
-      '一般発売',
-      '販売開始',
-      '発売開始',
-    ],
-  },
-  {
-    category: 'goods',
-    subjectTerms: [
-      'グッズ',
-      'goods',
-      '物販',
-      '商品',
-      'アイテム',
-      'merch',
-      '受注生産',
-    ],
-    actionTerms: [
-      '販売',
-      '発売',
-      '予約',
-      '受注',
-      '通販',
-      'オンラインストア',
-      '再販',
-      '購入',
-      'ラインナップ',
-    ],
-  },
-];
 
 @Injectable()
 export class TweetClassifierService {
   classify(text: string, authorDisplayName = ''): TweetFilterCategory[] {
-    if (extractAnnouncementDates(text).length === 0) return [];
-    const normalized = `${authorDisplayName}\n${text}`
-      .normalize('NFKC')
-      .toLocaleLowerCase('ja-JP');
-
-    return categoryRules
+    const body = this.normalize(text);
+    const subject = `${this.normalize(authorDisplayName)}\n${body}`;
+    return tweetFilterCatalog
       .filter(
         (rule) =>
-          this.containsAny(normalized, rule.subjectTerms) &&
-          this.containsAny(normalized, rule.actionTerms),
+          this.containsAny(subject, rule.subjectTerms) &&
+          (rule.actionTerms.length === 0
+            ? this.containsAny(body, rule.subjectTerms)
+            : this.containsAny(body, rule.actionTerms)),
       )
-      .map((rule) => rule.category);
+      .map((rule) => rule.id);
+  }
+
+  matchesSettings(
+    text: string,
+    authorDisplayName: string,
+    settings: TweetFilterSettings,
+  ): boolean {
+    if (!settings.filteringEnabled) return true;
+    if (
+      (settings.requireDate ?? true) &&
+      extractAnnouncementDates(text).length === 0
+    )
+      return false;
+    return this.classify(text, authorDisplayName).some((category) =>
+      settings.categories.includes(category),
+    );
+  }
+
+  private normalize(text: string): string {
+    return text
+      .normalize('NFKC')
+      .toLocaleLowerCase('ja-JP')
+      .replace(/https?:\/\/[^\s<>「」]+/giu, ' ');
   }
 
   private containsAny(text: string, terms: readonly string[]): boolean {
-    return terms.some((term) => text.includes(term));
+    return terms.some((term) =>
+      /^[a-z0-9]+$/u.test(term)
+        ? new RegExp(`(?<![a-z0-9])${term}(?![a-z0-9])`, 'u').test(text)
+        : text.includes(term),
+    );
   }
 }

@@ -33,6 +33,7 @@ final class TweetAccountTabsTests: XCTestCase {
                 isUpdating: false,
                 onSelect: { _ in },
                 onFilter: { _, _ in },
+                onEditFilter: { _ in },
                 onResetFilter: { _ in }
             )
             .frame(width: width)

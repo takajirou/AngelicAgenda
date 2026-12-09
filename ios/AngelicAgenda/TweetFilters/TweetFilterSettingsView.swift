@@ -15,27 +15,16 @@ struct TweetFilterSettingsView: View {
                     Text("アカウント別の設定がない発信元には、この設定を使います。")
                 }
 
-                Section("既定で表示する告知") {
-                    ForEach(TweetFilterCategory.allCases) { category in
-                        Toggle(
-                            isOn: Binding(
-                                get: { viewModel.selectedCategories.contains(category) },
-                                set: { viewModel.setSelected(category, selected: $0) }
-                            )
-                        ) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(category.title)
-                                Text(category.explanation)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .disabled(
-                            viewModel.selectedCategories.count == 1
-                                && viewModel.selectedCategories.contains(category)
-                        )
-                    }
+                Section {
+                    Toggle("本文に日付がある告知だけ", isOn: $viewModel.requireDate)
+                } footer: {
+                    Text("オフの場合は、日付が未記載の出演発表や新商品情報も表示します。日付は投稿本文から自動抽出します。")
                 }
+
+                TweetFilterCategorySections(selectedCategories: Binding(
+                    get: { viewModel.selectedCategories },
+                    set: { viewModel.setCategories($0) }
+                ))
 
                 Section {
                     if viewModel.accounts.isEmpty {
@@ -62,11 +51,12 @@ struct TweetFilterSettingsView: View {
                 }
 
                 Section {
-                    Text("絞り込みを有効にすると、選んだ種類の告知のうち、本文に日付や受付期間がある投稿だけを表示します。日付が画像やリンク先にしかない投稿は対象になりません。")
+                    Text("種類は自動分類のため誤りを含むことがあります。日付が不明な告知は「日時未確定」として残せます。元のポストも確認してください。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+            .disabled(viewModel.isLoading || viewModel.isSaving)
             .navigationTitle("告知の絞り込み")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -114,13 +104,14 @@ struct TweetFilterSettingsView: View {
     }
 }
 
-private struct TweetFilterAccountSettingsView: View {
+struct TweetFilterAccountSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: TweetFilterSettingsViewModel
     let account: TweetFilterAccountSettings
     let session: AppSession
     let onSaved: () -> Void
     @State private var filteringEnabled: Bool
+    @State private var requireDate: Bool
     @State private var selectedCategories: Set<TweetFilterCategory>
 
     init(
@@ -134,6 +125,7 @@ private struct TweetFilterAccountSettingsView: View {
         self.session = session
         self.onSaved = onSaved
         _filteringEnabled = State(initialValue: account.filteringEnabled)
+        _requireDate = State(initialValue: account.requireDate)
         _selectedCategories = State(initialValue: Set(account.categories))
     }
 
@@ -143,30 +135,16 @@ private struct TweetFilterAccountSettingsView: View {
                 TweetFilterAccountRow(account: account)
                 Toggle("このアカウントを絞り込む", isOn: $filteringEnabled)
             } footer: {
-                Text("有効の場合は、選んだ種類の告知のうち本文に日付や受付期間がある投稿だけを表示します。無効の場合は、受信したすべてのポストを表示します。")
+                Text("有効の場合は、選んだ種類のいずれかに当てはまる告知を表示します。無効の場合は、受信したすべてのポストを表示します。")
             }
 
-            Section("表示する告知") {
-                ForEach(TweetFilterCategory.allCases) { category in
-                    Toggle(
-                        isOn: Binding(
-                            get: { selectedCategories.contains(category) },
-                            set: { setSelected(category, selected: $0) }
-                        )
-                    ) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(category.title)
-                            Text(category.explanation)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .disabled(
-                        selectedCategories.count == 1
-                            && selectedCategories.contains(category)
-                    )
-                }
+            Section {
+                Toggle("本文に日付がある告知だけ", isOn: $requireDate)
+            } footer: {
+                Text("オフの場合は、日付が未記載の告知も表示します。画像やリンク先の日付は自動抽出できません。")
             }
+
+            TweetFilterCategorySections(selectedCategories: $selectedCategories)
 
             if account.isOverridden {
                 Section {
@@ -187,6 +165,7 @@ private struct TweetFilterAccountSettingsView: View {
                 }
             }
         }
+        .disabled(viewModel.isLoading || viewModel.isSaving)
         .navigationTitle("@\(account.authorHandle)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -197,6 +176,7 @@ private struct TweetFilterAccountSettingsView: View {
                             authorHandle: account.authorHandle,
                             filteringEnabled: filteringEnabled,
                             selectedCategories: selectedCategories,
+                            requireDate: requireDate,
                             serverURL: AngelicServerConfiguration.baseURL,
                             authToken: session.token
                         ) {
@@ -213,13 +193,13 @@ private struct TweetFilterAccountSettingsView: View {
                 ProgressView()
             }
         }
-    }
-
-    private func setSelected(_ category: TweetFilterCategory, selected: Bool) {
-        if selected {
-            selectedCategories.insert(category)
-        } else if selectedCategories.count > 1 {
-            selectedCategories.remove(category)
+        .alert("設定を更新できませんでした", isPresented: Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.clearError() } }
+        )) {
+            Button("閉じる", role: .cancel) { viewModel.clearError() }
+        } message: {
+            Text(viewModel.errorMessage ?? "時間をおいて、もう一度お試しください。")
         }
     }
 }
@@ -249,8 +229,7 @@ private struct TweetFilterAccountRow: View {
         guard account.filteringEnabled else {
             return account.isOverridden ? "個別設定・すべて表示" : "既定の設定を使用"
         }
-        let categoryNames = account.categories.map(\.title).joined(separator: "・")
-        return account.isOverridden ? "個別設定・\(categoryNames)" : "既定・\(categoryNames)"
+        return (account.isOverridden ? "個別設定・" : "既定・") + account.summary
     }
 }
 

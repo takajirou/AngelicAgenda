@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class TweetFilterSettingsViewModel: ObservableObject {
     @Published var filteringEnabled = false
+    @Published var requireDate = false
     @Published private(set) var selectedCategories = Set<TweetFilterCategory>()
     @Published private(set) var accounts: [TweetFilterAccountSettings] = []
     @Published private(set) var isLoading = false
@@ -38,11 +39,16 @@ final class TweetFilterSettingsViewModel: ObservableObject {
             )
             let (settings, fetchedAccounts) = try await (settingsRequest, accountsRequest)
             filteringEnabled = settings.filteringEnabled
+            requireDate = settings.requireDate
             selectedCategories = Set(settings.categories)
             accounts = fetchedAccounts
         } catch {
             errorMessage = Self.message(for: error)
         }
+    }
+
+    func setCategories(_ categories: Set<TweetFilterCategory>) {
+        selectedCategories = categories
     }
 
     func setSelected(_ category: TweetFilterCategory, selected: Bool) {
@@ -64,12 +70,14 @@ final class TweetFilterSettingsViewModel: ObservableObject {
             let saved = try await client.save(
                 TweetFilterSettings(
                     filteringEnabled: filteringEnabled,
-                    categories: categories
+                    categories: categories,
+                    requireDate: requireDate
                 ),
                 baseURL: serverURL,
                 authToken: authToken
             )
             filteringEnabled = saved.filteringEnabled
+            requireDate = saved.requireDate
             selectedCategories = Set(saved.categories)
             return true
         } catch {
@@ -82,6 +90,7 @@ final class TweetFilterSettingsViewModel: ObservableObject {
         authorHandle: String,
         filteringEnabled: Bool,
         selectedCategories: Set<TweetFilterCategory>,
+        requireDate: Bool = true,
         serverURL: URL,
         authToken: String
     ) async -> Bool {
@@ -99,13 +108,15 @@ final class TweetFilterSettingsViewModel: ObservableObject {
                 authorHandle: authorHandle,
                 settings: TweetFilterSettings(
                     filteringEnabled: filteringEnabled,
-                    categories: categories
+                    categories: categories,
+                    requireDate: requireDate
                 ),
                 baseURL: serverURL,
                 authToken: authToken
             )
             accounts[index].filteringEnabled = saved.filteringEnabled
             accounts[index].categories = saved.categories
+            accounts[index].requireDate = saved.requireDate
             accounts[index].isOverridden = true
             return true
         } catch {

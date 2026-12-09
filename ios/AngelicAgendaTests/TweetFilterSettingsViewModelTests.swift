@@ -3,6 +3,40 @@ import XCTest
 
 @MainActor
 final class TweetFilterSettingsViewModelTests: XCTestCase {
+    func testSavesNewCategoriesAndDateConditionIndependently() async {
+        let client = TweetFilterSettingsClientSpy(fetchResult: .success(
+            TweetFilterSettings(filteringEnabled: true, categories: [.goods], requireDate: true)
+        ))
+        let subject = TweetFilterSettingsViewModel(client: client)
+        let url = URL(string: "https://example.com")!
+        await subject.load(serverURL: url, authToken: "token")
+        subject.setCategories([.mediaAppearance, .event, .livestream])
+        subject.requireDate = false
+
+        let saved = await subject.save(serverURL: url, authToken: "token")
+
+        XCTAssertTrue(saved)
+        XCTAssertEqual(Set(client.savedSettings?.categories ?? []), [.mediaAppearance, .event, .livestream])
+        XCTAssertEqual(client.savedSettings?.requireDate, false)
+        XCTAssertFalse(subject.requireDate)
+    }
+
+    func testClearingDraftSelectionPreventsSavingUntilAnotherCategoryIsSelected() async {
+        let client = TweetFilterSettingsClientSpy(fetchResult: .success(
+            TweetFilterSettings(filteringEnabled: true, categories: [.goods])
+        ))
+        let subject = TweetFilterSettingsViewModel(client: client)
+        let url = URL(string: "https://example.com")!
+        await subject.load(serverURL: url, authToken: "token")
+        subject.setCategories([])
+        XCTAssertFalse(subject.canSave)
+        let saved = await subject.save(serverURL: url, authToken: "token")
+        XCTAssertFalse(saved)
+        XCTAssertNil(client.savedSettings)
+        subject.setSelected(.event, selected: true)
+        XCTAssertTrue(subject.canSave)
+    }
+
     func testFailedAccountSavePreservesPreviouslySavedFilter() async {
         let account = TweetFilterAccountSettings(
             authorHandle: "official",
@@ -81,7 +115,7 @@ final class TweetFilterSettingsViewModelTests: XCTestCase {
             fetchResult: .success(
                 TweetFilterSettings(
                     filteringEnabled: false,
-                    categories: TweetFilterCategory.allCases
+                    categories: [.liveTicket, .goods]
                 )
             )
         )

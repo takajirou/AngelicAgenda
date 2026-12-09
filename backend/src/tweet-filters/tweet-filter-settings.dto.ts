@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  ValidateIf,
   IsString,
   Matches,
 } from 'class-validator';
@@ -16,6 +17,10 @@ import {
 export class UpdateTweetFilterSettingsDto {
   @IsBoolean()
   filteringEnabled!: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  requireDate?: boolean;
 
   @IsArray()
   @ArrayMinSize(1)

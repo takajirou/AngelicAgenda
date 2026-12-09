@@ -1,9 +1,13 @@
-export const tweetFilterCategories = ['live_ticket', 'goods'] as const;
-
-export type TweetFilterCategory = (typeof tweetFilterCategories)[number];
+export {
+  tweetFilterCategories,
+  type TweetFilterCategory,
+} from './tweet-filter-categories.generated.js';
+import type { TweetFilterCategory } from './tweet-filter-categories.generated.js';
 
 export interface TweetFilterSettings {
   filteringEnabled: boolean;
+  /** Missing in legacy clients/settings means the former date-only behavior. */
+  requireDate?: boolean;
   categories: TweetFilterCategory[];
 }
 

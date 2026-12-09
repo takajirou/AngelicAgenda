@@ -33,7 +33,7 @@ export type TweetIngestionResult =
     }
   | {
       status: 'ignored';
-      reason: 'not_a_tweet_notification' | 'filtered_by_preferences';
+      reason: 'not_a_tweet_notification';
     };
 
 export function serializeTweetContent(tweet: TweetContent): StoredTweetContent {
