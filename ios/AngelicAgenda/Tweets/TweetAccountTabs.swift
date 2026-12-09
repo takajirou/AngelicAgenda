@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct TweetAccountTabs: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selectionNamespace
+
     let accounts: [TweetFilterAccountSettings]
     let selectedAuthorHandle: String?
     let isUpdating: Bool
@@ -35,11 +38,12 @@ struct TweetAccountTabs: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                .animation(selectionAnimation, value: selectedAuthorHandle)
             }
             .scrollIndicators(.hidden)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: selectedAuthorHandle) { _, handle in
-                withAnimation {
+                withAnimation(selectionAnimation) {
                     proxy.scrollTo(handle.map { "account-\($0)" } ?? "all", anchor: .center)
                 }
             }
@@ -128,10 +132,18 @@ struct TweetAccountTabs: View {
         }
     }
 
+    private var selectionAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.9)
+    }
+
+    @ViewBuilder
     private func underline(isSelected: Bool) -> some View {
-        Rectangle()
-            .fill(isSelected ? Color.primary : Color.clear)
-            .frame(height: 3)
-            .accessibilityHidden(true)
+        if isSelected {
+            Rectangle()
+                .fill(Color.primary)
+                .frame(height: 3)
+                .matchedGeometryEffect(id: "selected-account-underline", in: selectionNamespace)
+                .accessibilityHidden(true)
+        }
     }
 }

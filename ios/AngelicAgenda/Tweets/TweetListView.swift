@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TweetListView: View {
     @EnvironmentObject private var authentication: AuthenticationViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: TweetListViewModel
     @StateObject private var filterSettings = TweetFilterSettingsViewModel()
     let session: AppSession
@@ -11,41 +12,46 @@ struct TweetListView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if viewModel.isLoading && viewModel.tweets.isEmpty {
-                    ProgressView("告知を読み込んでいます")
-                } else if let errorMessage = viewModel.errorMessage, viewModel.tweets.isEmpty {
-                    ContentUnavailableView {
-                        Label("告知を取得できません", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("再試行") {
-                            Task { await load() }
+            ZStack {
+                Group {
+                    if viewModel.isLoading && viewModel.tweets.isEmpty {
+                        ProgressView("告知を読み込んでいます")
+                    } else if let errorMessage = viewModel.errorMessage, viewModel.tweets.isEmpty {
+                        ContentUnavailableView {
+                            Label("告知を取得できません", systemImage: "exclamationmark.triangle")
+                        } description: {
+                            Text(errorMessage)
+                        } actions: {
+                            Button("再試行") {
+                                Task { await load() }
+                            }
                         }
-                    }
-                } else if viewModel.visibleTweets.isEmpty {
-                    ContentUnavailableView {
-                        Label("告知はまだありません", systemImage: "bell.badge")
-                    } description: {
-                        Text(viewModel.selectedAuthorHandle == nil
-                             ? "Xから受信したポストがここに表示されます"
-                             : "このアカウントの告知はまだありません。三角ボタンから絞り込みを変更できます。")
-                    } actions: {
-                        Button("再読み込み") {
-                            Task { await load() }
+                    } else if viewModel.visibleTweets.isEmpty {
+                        ContentUnavailableView {
+                            Label("告知はまだありません", systemImage: "bell.badge")
+                        } description: {
+                            Text(viewModel.selectedAuthorHandle == nil
+                                 ? "Xから受信したポストがここに表示されます"
+                                 : "このアカウントの告知はまだありません。三角ボタンから絞り込みを変更できます。")
+                        } actions: {
+                            Button("再読み込み") {
+                                Task { await load() }
+                            }
                         }
-                    }
-                } else {
-                    List(viewModel.visibleTweets) { tweet in
-                        TweetContentRow(tweet: tweet)
-                    }
-                    .listStyle(.plain)
-                    .refreshable {
-                        await load()
+                    } else {
+                        List(viewModel.visibleTweets) { tweet in
+                            TweetContentRow(tweet: tweet)
+                        }
+                        .listStyle(.plain)
+                        .refreshable {
+                            await load()
+                        }
                     }
                 }
+                .id(viewModel.selectedAuthorHandle)
+                .transition(reduceMotion ? .identity : .opacity)
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.selectedAuthorHandle)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     TweetAccountTabs(

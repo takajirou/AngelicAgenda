@@ -14,7 +14,7 @@ if [ -z "$postgres_password" ]; then
   exit 1
 fi
 
-# psqlのquoted variableで任意の記号をSQL文字列として安全に扱う。
+# psqlの変数をクォートする機能で、任意の記号をSQL文字列として安全に扱う。
 printf "ALTER ROLE app WITH PASSWORD :'postgres_password';\n" \
   | psql \
       --username "$POSTGRES_USER" \

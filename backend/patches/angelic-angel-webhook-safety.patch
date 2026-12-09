@@ -16,7 +16,7 @@ diff --git a/src/listener.rs b/src/listener.rs
 index 4e24b7f..bd83ae5 100644
 --- a/src/listener.rs
 +++ b/src/listener.rs
-@@ -246,11 +246,28 @@ async fn handle_notification_data(
+@@ -246,12 +246,29 @@ async fn handle_notification_data(
      let payload: serde_json::Value =
          serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({ "raw": text }));
 -
@@ -37,10 +37,10 @@ index 4e24b7f..bd83ae5 100644
  }
 -
 +
-+/// Returns whether the decrypted X Web Push payload represents a tweet.
++/// 復号したXのWeb Pushデータが投稿通知かどうかを判定する。
 +///
-+/// Filtering here prevents unrelated notifications from leaving the listener
-+/// process. The webhook repeats this validation as a trust-boundary check.
++/// 無関係な通知がリスナープロセスの外へ送信されないよう、ここで絞り込む。
++/// Webhookでも信頼境界での検証として同じ確認を行う。
 +fn is_tweet_notification(payload: &serde_json::Value) -> bool {
 +    payload
 +        .get("data")
@@ -49,7 +49,9 @@ index 4e24b7f..bd83ae5 100644
 +        == Some("tweet")
 +}
 +
- /// Sends the decrypted notification payload to the configured webhook endpoint via HTTP POST.
+-/// Sends the decrypted notification payload to the configured webhook endpoint via HTTP POST.
++/// 復号した通知データを、設定されたWebhookの送信先へHTTP POSTで送信する。
+ async fn send_to_webhook(payload: &serde_json::Value) -> Result<()> {
 @@ -265,9 +282,8 @@ async fn send_to_webhook(payload: &serde_json::Value) -> Result<()> {
      if !response.status().is_success() {
          let status = response.status();

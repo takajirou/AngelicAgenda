@@ -1,13 +1,13 @@
-# macOS
+# macOSの生成ファイル
 .DS_Store
 
-# Environment variables
+# 環境変数ファイル
 .env
 .env.*
 !.env.example
 !deploy/.env.production.example
 
-# NestJS
+# NestJSの依存関係と生成ファイル
 backend/node_modules/
 backend/dist/
 backend/coverage/
@@ -15,16 +15,16 @@ backend/*.tsbuildinfo
 backend/*.log
 backend/npm-debug.log*
 
-# Swift Package Manager
+# Swift Package Managerの生成ファイル
 ios/.build/
 ios/.swiftpm/
 
-# Xcode user-specific files
+# Xcodeの利用者ごとの設定ファイル
 ios/DerivedData/
 ios/**/xcuserdata/
 ios/**/*.xcuserstate
 ios/Config/Secrets.xcconfig
 
-# IDE
+# 開発環境の設定ファイル
 .vscode/
 .idea/
