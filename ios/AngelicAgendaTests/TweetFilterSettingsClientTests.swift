@@ -47,7 +47,7 @@ final class TweetFilterSettingsClientTests: XCTestCase {
         TweetFilterURLProtocolStub.requestHandler = { request in
             XCTAssertEqual(request.httpMethod, "PUT")
             XCTAssertEqual(request.url?.path, "/tweet-filter-settings/accounts/Official_Account")
-            let body = try XCTUnwrap(request.httpBody)
+            let body = try self.requestBody(for: request)
             XCTAssertEqual(
                 try JSONDecoder().decode(TweetFilterSettings.self, from: body),
                 TweetFilterSettings(filteringEnabled: true, categories: [.liveTicket])
@@ -86,6 +86,24 @@ final class TweetFilterSettingsClientTests: XCTestCase {
             baseURL: try XCTUnwrap(URL(string: "https://agenda-api.example.com")),
             authToken: "session-token"
         )
+    }
+
+    private func requestBody(for request: URLRequest) throws -> Data {
+        if let body = request.httpBody { return body }
+        // URLSessionは送信時に本文をストリームへ変換する場合がある。
+        let stream = try XCTUnwrap(request.httpBodyStream)
+        stream.open()
+        defer { stream.close() }
+        var body = Data()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count >= 0 else {
+                throw stream.streamError ?? URLError(.cannotDecodeRawData)
+            }
+            if count == 0 { return body }
+            body.append(contentsOf: buffer.prefix(count))
+        }
     }
 
     private func response(

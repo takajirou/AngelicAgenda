@@ -3,6 +3,56 @@ import XCTest
 
 @MainActor
 final class TweetListViewModelTests: XCTestCase {
+    func testAccountSelectionShowsOnlyMatchingHandleAndAllRestoresEveryTweet() async throws {
+        let tweets = [
+            makeTweet(id: "1", handle: "Novelbright"),
+            makeTweet(id: "2", handle: "natori"),
+            makeTweet(id: "3", handle: "NOVELBRIGHT"),
+            makeTweet(id: "4", handle: nil)
+        ]
+        let subject = TweetListViewModel(client: TweetContentClientSpy(result: .success(tweets)))
+        await subject.load(
+            serverURL: try XCTUnwrap(URL(string: "https://example.com")),
+            authToken: "token"
+        )
+
+        subject.selectAccount("NovelBright")
+        XCTAssertEqual(subject.selectedAuthorHandle, "novelbright")
+        XCTAssertEqual(subject.visibleTweets.map(\.id), ["1", "3"])
+
+        subject.selectAccount("natori")
+        XCTAssertEqual(subject.visibleTweets.map(\.id), ["2"])
+
+        subject.selectAccount("no_posts_yet")
+        XCTAssertTrue(subject.visibleTweets.isEmpty)
+        XCTAssertEqual(subject.tweets, tweets)
+
+        subject.selectAccount(nil)
+        XCTAssertEqual(subject.visibleTweets, tweets)
+    }
+
+    func testReloadKeepsSelectedAccountIncludingWhenItHasNoMatchingPosts() async throws {
+        let client = TweetContentClientSpy(result: .success([makeTweet(id: "1", handle: "official")]))
+        let subject = TweetListViewModel(client: client)
+        let serverURL = try XCTUnwrap(URL(string: "https://example.com"))
+        await subject.load(serverURL: serverURL, authToken: "token")
+        subject.selectAccount("official")
+
+        client.result = .failure(TweetContentClientError.serverError(statusCode: 503))
+        await subject.load(serverURL: serverURL, authToken: "token")
+        XCTAssertEqual(subject.selectedAuthorHandle, "official")
+        XCTAssertEqual(subject.visibleTweets.map(\.id), ["1"])
+
+        client.result = .success([])
+        await subject.load(serverURL: serverURL, authToken: "token")
+        XCTAssertEqual(subject.selectedAuthorHandle, "official")
+        XCTAssertTrue(subject.visibleTweets.isEmpty)
+
+        subject.reset()
+        XCTAssertNil(subject.selectedAuthorHandle)
+        XCTAssertTrue(subject.visibleTweets.isEmpty)
+    }
+
     func testLoadPublishesFetchedTweets() async throws {
         let expectedTweet = TweetContent(
             tweetId: "123",
@@ -86,6 +136,22 @@ final class TweetListViewModelTests: XCTestCase {
         )
 
         XCTAssertTrue(subject.requiresAuthentication)
+    }
+
+    private func makeTweet(id: String, handle: String?) -> TweetContent {
+        TweetContent(
+            tweetId: id,
+            text: "12月20日まで予約受付中です",
+            authorDisplayName: "公式",
+            authorHandle: handle,
+            profileImageUrl: nil,
+            originalUrl: URL(string: "https://x.com/i/web/status/\(id)")!,
+            notificationType: "tweet",
+            sourceTag: nil,
+            notifiedAt: nil,
+            receivedAt: Date(timeIntervalSince1970: 1_793_516_430),
+            announcementDates: nil
+        )
     }
 }
 

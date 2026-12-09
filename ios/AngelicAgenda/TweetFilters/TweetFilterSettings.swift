@@ -26,6 +26,36 @@ struct TweetFilterSettings: Codable, Equatable, Sendable {
     var categories: [TweetFilterCategory]
 }
 
+enum TweetFilterPreset: String, CaseIterable, Identifiable {
+    case allPosts, liveTicket, goods, allAnnouncements
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .allPosts: "すべてのポスト"
+        case .liveTicket: TweetFilterCategory.liveTicket.title
+        case .goods: TweetFilterCategory.goods.title
+        case .allAnnouncements: "チケットとグッズ"
+        }
+    }
+
+    var settings: TweetFilterSettings {
+        let categories: [TweetFilterCategory]
+        switch self {
+        case .allPosts, .allAnnouncements: categories = TweetFilterCategory.allCases
+        case .liveTicket: categories = [.liveTicket]
+        case .goods: categories = [.goods]
+        }
+        return TweetFilterSettings(filteringEnabled: self != .allPosts, categories: categories)
+    }
+
+    func matches(_ account: TweetFilterAccountSettings) -> Bool {
+        account.filteringEnabled == settings.filteringEnabled
+            && (!account.filteringEnabled || Set(account.categories) == Set(settings.categories))
+    }
+}
+
 struct TweetFilterAccountSettings: Codable, Equatable, Identifiable, Sendable {
     let authorHandle: String
     let authorDisplayName: String

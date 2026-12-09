@@ -7,6 +7,18 @@ final class TweetListViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var requiresAuthentication = false
+    @Published private(set) var selectedAuthorHandle: String?
+
+    var visibleTweets: [TweetContent] {
+        guard let selectedAuthorHandle else { return tweets }
+        return tweets.filter {
+            $0.authorHandle?.lowercased() == selectedAuthorHandle
+        }
+    }
+
+    func selectAccount(_ authorHandle: String?) {
+        selectedAuthorHandle = authorHandle?.lowercased()
+    }
 
     private let client: TweetContentClientProtocol
     convenience init() {
@@ -48,6 +60,7 @@ final class TweetListViewModel: ObservableObject {
 
     func reset() {
         tweets = []
+        selectedAuthorHandle = nil
         errorMessage = nil
         requiresAuthentication = false
     }

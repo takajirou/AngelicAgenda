@@ -3,6 +3,7 @@ import SwiftUI
 struct TweetListView: View {
     @EnvironmentObject private var authentication: AuthenticationViewModel
     @ObservedObject var viewModel: TweetListViewModel
+    @StateObject private var filterSettings = TweetFilterSettingsViewModel()
     let session: AppSession
     @State private var pendingDestructiveAction: DestructiveAction?
     @State private var isFilterSettingsPresented = false
@@ -22,23 +23,58 @@ struct TweetListView: View {
                             Task { await load() }
                         }
                     }
-                } else if viewModel.tweets.isEmpty {
+                } else if viewModel.visibleTweets.isEmpty {
                     ContentUnavailableView {
                         Label("告知はまだありません", systemImage: "bell.badge")
                     } description: {
-                        Text("Xから受信したポストがここに表示されます")
+                        Text(viewModel.selectedAuthorHandle == nil
+                             ? "Xから受信したポストがここに表示されます"
+                             : "このアカウントの告知はまだありません。三角ボタンから絞り込みを変更できます。")
                     } actions: {
                         Button("再読み込み") {
                             Task { await load() }
                         }
                     }
                 } else {
-                    List(viewModel.tweets) { tweet in
+                    List(viewModel.visibleTweets) { tweet in
                         TweetContentRow(tweet: tweet)
                     }
                     .listStyle(.plain)
                     .refreshable {
                         await load()
+                    }
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    TweetAccountTabs(
+                        accounts: filterSettings.accounts,
+                        selectedAuthorHandle: viewModel.selectedAuthorHandle,
+                        isUpdating: filterSettings.isLoading || filterSettings.isSaving || viewModel.isLoading,
+                        onSelect: viewModel.selectAccount,
+                        onFilter: { account, preset in
+                            Task { await applyFilter(preset, to: account) }
+                        },
+                        onResetFilter: { account in
+                            Task { await resetFilter(for: account) }
+                        }
+                    )
+                    if filterSettings.isSaving {
+                        ProgressView("絞り込みを保存しています")
+                            .font(.caption)
+                            .padding(8)
+                    }
+                    if let message = filterSettings.errorMessage {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(message, systemImage: "exclamationmark.triangle")
+                            Button("設定を再読み込み") {
+                                Task { await loadFilterSettings() }
+                            }
+                        }
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground))
                     }
                 }
             }
@@ -51,6 +87,7 @@ struct TweetListView: View {
                         Image(systemName: "line.3.horizontal.decrease.circle")
                     }
                     .accessibilityLabel("告知の絞り込み")
+                    .disabled(filterSettings.isLoading || filterSettings.isSaving || viewModel.isLoading)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -120,6 +157,42 @@ struct TweetListView: View {
     }
 
     private func load() async {
+        guard !filterSettings.isSaving else { return }
+        async let tweets: () = loadTweets()
+        async let settings: () = loadFilterSettings()
+        _ = await (tweets, settings)
+    }
+
+    private func loadFilterSettings() async {
+        await filterSettings.load(
+            serverURL: AngelicServerConfiguration.baseURL,
+            authToken: session.token
+        )
+    }
+
+    private func applyFilter(_ preset: TweetFilterPreset, to account: TweetFilterAccountSettings) async {
+        viewModel.selectAccount(account.authorHandle)
+        let saved = await filterSettings.saveAccount(
+            authorHandle: account.authorHandle,
+            filteringEnabled: preset.settings.filteringEnabled,
+            selectedCategories: Set(preset.settings.categories),
+            serverURL: AngelicServerConfiguration.baseURL,
+            authToken: session.token
+        )
+        if saved { await loadTweets() }
+    }
+
+    private func resetFilter(for account: TweetFilterAccountSettings) async {
+        viewModel.selectAccount(account.authorHandle)
+        let saved = await filterSettings.resetAccount(
+            authorHandle: account.authorHandle,
+            serverURL: AngelicServerConfiguration.baseURL,
+            authToken: session.token
+        )
+        if saved { await loadTweets() }
+    }
+
+    private func loadTweets() async {
         await viewModel.load(
             serverURL: AngelicServerConfiguration.baseURL,
             authToken: session.token
@@ -224,7 +297,7 @@ struct TweetContentRow: View {
     }
 }
 
-private struct ProfileImage: View {
+struct ProfileImage: View {
     let url: URL?
 
     var body: some View {

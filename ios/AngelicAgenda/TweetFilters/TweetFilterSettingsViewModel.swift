@@ -25,7 +25,7 @@ final class TweetFilterSettingsViewModel: ObservableObject {
     }
 
     func load(serverURL: URL, authToken: String) async {
-        guard !isLoading else { return }
+        guard !isLoading, !isSaving else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }

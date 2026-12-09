@@ -3,6 +3,37 @@ import XCTest
 
 @MainActor
 final class TweetFilterSettingsViewModelTests: XCTestCase {
+    func testFailedAccountSavePreservesPreviouslySavedFilter() async {
+        let account = TweetFilterAccountSettings(
+            authorHandle: "official",
+            authorDisplayName: "公式",
+            profileImageUrl: nil,
+            filteringEnabled: true,
+            categories: [.goods],
+            isOverridden: true
+        )
+        let client = TweetFilterSettingsClientSpy(
+            fetchResult: .success(TweetFilterSettings(filteringEnabled: false, categories: [.goods])),
+            fetchAccountsResult: .success([account])
+        )
+        client.saveAccountError = TweetFilterSettingsClientError.serverError(statusCode: 503)
+        let subject = TweetFilterSettingsViewModel(client: client)
+        await subject.load(serverURL: URL(string: "https://example.com")!, authToken: "token")
+
+        let saved = await subject.saveAccount(
+            authorHandle: "official",
+            filteringEnabled: true,
+            selectedCategories: [.liveTicket],
+            serverURL: URL(string: "https://example.com")!,
+            authToken: "token"
+        )
+
+        XCTAssertFalse(saved)
+        XCTAssertEqual(subject.accounts, [account])
+        XCTAssertNotNil(subject.errorMessage)
+        XCTAssertFalse(subject.isSaving)
+    }
+
     func testLoadPublishesSavedSettings() async {
         let client = TweetFilterSettingsClientSpy(
             fetchResult: .success(
@@ -152,6 +183,7 @@ private final class TweetFilterSettingsClientSpy: TweetFilterSettingsClientProto
     var savedAccountHandle: String?
     var savedAccountSettings: TweetFilterSettings?
     var accountResetHandler: ((String) -> Void)?
+    var saveAccountError: Error?
 
     init(
         fetchResult: Result<TweetFilterSettings, Error>,
@@ -189,6 +221,7 @@ private final class TweetFilterSettingsClientSpy: TweetFilterSettingsClientProto
     ) async throws -> TweetFilterSettings {
         savedAccountHandle = authorHandle
         savedAccountSettings = settings
+        if let saveAccountError { throw saveAccountError }
         return settings
     }
 
