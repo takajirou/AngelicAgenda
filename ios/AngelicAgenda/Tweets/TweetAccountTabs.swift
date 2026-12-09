@@ -16,25 +16,12 @@ struct TweetAccountTabs: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .bottom, spacing: 24) {
-                Button {
-                    onSelect(nil)
-                } label: {
-                    Text("全て")
-                        .font(.headline)
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 56)
-                        .padding(.bottom, 10)
-                        .overlay(alignment: .bottom) {
-                            underline(isSelected: selectedAuthorHandle == nil)
-                        }
-                }
-                .accessibilityAddTraits(selectedAuthorHandle == nil ? .isSelected : [])
-                .accessibilityIdentifier("account-tab-all")
-                .id(tabID(for: nil))
-
-                ForEach(accounts) { account in
-                    accountTab(account)
-                        .id(tabID(for: account.authorHandle))
+                ForEach(tabItems) { item in
+                    if let account = item.account {
+                        accountTab(account)
+                    } else {
+                        allAccountsTab
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -54,6 +41,30 @@ struct TweetAccountTabs: View {
         .foregroundStyle(.primary)
         .background(Color(.systemBackground))
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    // スクロール先には、後付けの.id()ではなくForEach自体のIDを使う。
+    private var tabItems: [AccountTabItem] {
+        [AccountTabItem(id: tabID(for: nil), account: nil)] + accounts.map {
+            AccountTabItem(id: tabID(for: $0.authorHandle), account: $0)
+        }
+    }
+
+    private var allAccountsTab: some View {
+        Button {
+            onSelect(nil)
+        } label: {
+            Text("全て")
+                .font(.headline)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 56)
+                .padding(.bottom, 10)
+                .overlay(alignment: .bottom) {
+                    underline(isSelected: selectedAuthorHandle == nil)
+                }
+        }
+        .accessibilityAddTraits(selectedAuthorHandle == nil ? .isSelected : [])
+        .accessibilityIdentifier("account-tab-all")
     }
 
     private func accountTab(_ account: TweetFilterAccountSettings) -> some View {
@@ -158,4 +169,9 @@ struct TweetAccountTabs: View {
                 .accessibilityHidden(true)
         }
     }
+}
+
+private struct AccountTabItem: Identifiable {
+    let id: String
+    let account: TweetFilterAccountSettings?
 }
