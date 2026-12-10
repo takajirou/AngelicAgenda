@@ -19,5 +19,10 @@ export abstract class TweetContentRepository {
     rawPayload: Readonly<Record<string, unknown>>,
   ): Promise<SaveTweetContentResult>;
 
+  abstract findById(
+    userId: string,
+    tweetId: string,
+  ): Promise<TweetContent | null>;
+
   abstract findLatest(userId: string, limit: number): Promise<TweetContent[]>;
 }

@@ -50,6 +50,21 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     return this.requirePool().query<Row>(text, values);
   }
 
+  async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.requirePool().connect();
+    try {
+      await client.query('BEGIN');
+      const result = await work(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   private requirePool(): Pool {
     if (!this.pool) throw new Error('Database is not initialized');
     return this.pool;
@@ -150,6 +165,35 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       )
     `);
     await client.query(tweetFilterSettingsMigrationSql);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS google_calendar_connections (
+        user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+        connection_id uuid NOT NULL UNIQUE,
+        encrypted_credentials text NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS google_calendar_oauth_flows (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        state_hash char(64) NOT NULL UNIQUE,
+        encrypted_verifier text NOT NULL,
+        consumed_at timestamptz,
+        expires_at timestamptz NOT NULL,
+        UNIQUE (user_id)
+      );
+      ALTER TABLE google_calendar_oauth_flows ADD COLUMN IF NOT EXISTS consumed_at timestamptz;
+      CREATE INDEX IF NOT EXISTS google_calendar_oauth_expiry_idx ON google_calendar_oauth_flows (expires_at);
+      CREATE TABLE IF NOT EXISTS google_calendar_events (
+        user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        connection_id uuid NOT NULL REFERENCES google_calendar_connections(connection_id) ON DELETE CASCADE,
+        tweet_id varchar(32) NOT NULL,
+        candidate_id varchar(64) NOT NULL,
+        event_id varchar(1024) NOT NULL,
+        html_url varchar(2048) NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, connection_id, tweet_id, candidate_id)
+      )
+    `);
     await client.query(`
       CREATE TABLE IF NOT EXISTS x_user_profiles (
         x_user_id varchar(32) PRIMARY KEY,

@@ -49,6 +49,24 @@ spec:
               value: /run/secrets/x_session_encryption_key
             - name: X_API_BEARER_TOKEN_FILE
               value: /run/secrets/x_api_bearer_token
+            - name: GOOGLE_CALENDAR_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: google-calendar-oauth
+                  key: client_id
+                  optional: true
+            - name: GOOGLE_CALENDAR_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: google-calendar-oauth
+                  key: client_secret
+                  optional: true
+            - name: GOOGLE_CALENDAR_REDIRECT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: google-calendar-oauth
+                  key: redirect_uri
+                  optional: true
             - name: ANGELIC_ANGEL_BINARY_PATH
               value: /usr/local/bin/angelic-angel
             - name: ANGELIC_ANGEL_CONFIG_DIRECTORY

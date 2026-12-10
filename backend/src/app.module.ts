@@ -1,4 +1,11 @@
 import { Module } from '@nestjs/common';
+import { GoogleCalendarController } from './calendar/google-calendar.controller.js';
+import { GoogleCalendarService } from './calendar/google-calendar.service.js';
+import { GoogleCalendarApiClient } from './calendar/google-calendar-api.client.js';
+import { GoogleCalendarCipherService } from './calendar/google-calendar-cipher.service.js';
+import { GoogleCalendarConfigurationService } from './calendar/google-calendar.configuration.js';
+import { GoogleCalendarRepository } from './calendar/google-calendar.repository.js';
+import { PostgresGoogleCalendarRepository } from './calendar/postgres-google-calendar.repository.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AppAuthGuard } from './auth/app-auth.guard.js';
 import { AuthRepository } from './auth/auth.repository.js';
@@ -31,6 +38,7 @@ import { TweetFilterSettingsService } from './tweet-filters/tweet-filter-setting
 @Module({
   imports: [],
   controllers: [
+    GoogleCalendarController,
     AppController,
     AuthController,
     AngelicAngelController,
@@ -39,6 +47,14 @@ import { TweetFilterSettingsService } from './tweet-filters/tweet-filter-setting
     TweetFilterSettingsController,
   ],
   providers: [
+    GoogleCalendarService,
+    GoogleCalendarApiClient,
+    GoogleCalendarCipherService,
+    GoogleCalendarConfigurationService,
+    {
+      provide: GoogleCalendarRepository,
+      useClass: PostgresGoogleCalendarRepository,
+    },
     AppService,
     DatabaseService,
     SecretService,

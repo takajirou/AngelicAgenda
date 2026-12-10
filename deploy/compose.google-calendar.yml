@@ -1,0 +1,12 @@
+# compose.production.ymlと併用して、設定した環境だけGoogle連携を有効にする。
+services:
+  backend:
+    environment:
+      GOOGLE_CALENDAR_CLIENT_ID: ${GOOGLE_CALENDAR_CLIENT_ID:?GOOGLE_CALENDAR_CLIENT_ID is required}
+      GOOGLE_CALENDAR_REDIRECT_URI: ${GOOGLE_CALENDAR_REDIRECT_URI:?GOOGLE_CALENDAR_REDIRECT_URI is required}
+      GOOGLE_CALENDAR_CLIENT_SECRET_FILE: /run/secrets/google_calendar_client_secret
+    secrets:
+      - google_calendar_client_secret
+secrets:
+  google_calendar_client_secret:
+    file: ./secrets/google_calendar_client_secret

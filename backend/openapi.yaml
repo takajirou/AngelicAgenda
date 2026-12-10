@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AngelicAgenda API
-  version: 0.2.0
+  version: 0.3.0
   description: 利用者ごとにX通知の受信・保存・取得を分離するAPI
 servers:
   - url: https://agenda-api.takajirou.app
@@ -162,7 +162,8 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/TweetFilterAccountSettings' }
+                items:
+                  { $ref: '#/components/schemas/TweetFilterAccountSettings' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /tweet-filter-settings/accounts/{authorHandle}:
     parameters:
@@ -195,6 +196,135 @@ paths:
         '204': { description: 個別設定を削除 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /integrations/google-calendar/status:
+    get:
+      summary: 本人のGoogle連携状態と登録済み候補を取得
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 未設定時はavailable=false。イベントは現在の連携の最新500件。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, connected, events]
+                properties:
+                  available: { type: boolean }
+                  connected: { type: boolean }
+                  events:
+                    {
+                      type: array,
+                      items:
+                        { $ref: '#/components/schemas/CalendarRegistration' },
+                    }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /integrations/google-calendar/authorize:
+    post:
+      summary: 本人のGoogle OAuth認証を開始
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: ASWebAuthenticationSessionでauthorizationUrlを開く。有効期限は10分。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [flowId, authorizationUrl, expiresAt]
+                properties:
+                  flowId: { type: string, format: uuid }
+                  authorizationUrl: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /integrations/google-calendar/callback:
+    get:
+      summary: Google OAuthの公開コールバック
+      description: 保存済みstateを一度だけ検証し、固定のアプリURLへフローIDと結果だけを返す。トークンやコードを含めない。
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+        - in: query
+          name: code
+          schema: { type: string, maxLength: 4096 }
+        - in: query
+          name: error
+          schema: { type: string, maxLength: 128 }
+      responses:
+        '302':
+          description: angelicagenda://google-calendar?flow=UUID&result=success|cancelled|failed
+          headers:
+            Location: { schema: { type: string, format: uri } }
+            Cache-Control: { schema: { const: no-store } }
+            Referrer-Policy: { schema: { const: no-referrer } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /integrations/google-calendar/tweets/{tweetId}/events:
+    post:
+      summary: 本人の告知候補をGoogleのメインカレンダーへ登録
+      description: 同じ連携・投稿・候補の再送では固定IDの既存予定を返す。登録済み予定の変更はGoogleで行う。
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: tweetId
+          required: true
+          schema: { type: string, pattern: '^[0-9]{1,32}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarEventInput' }
+      responses:
+        '200':
+          description: 登録済み予定。duplicate=trueは同じ候補の再送。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/CalendarRegistration' }
+                  - type: object
+                    required: [duplicate]
+                    properties: { duplicate: { type: boolean } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: 本人の保存投稿が見つからない
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+            }
+        '409':
+          description: Googleの再連携が必要（code=GOOGLE_RECONNECT_REQUIRED）。アプリセッションは維持する。
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+            }
+        '502':
+          description: Googleのエラーまたはタイムアウト。同じ候補で安全に再試行できる。
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+            }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /integrations/google-calendar/connection:
+    delete:
+      summary: Google連携を解除
+      description: 本人の接続情報と登録履歴を削除し、Googleへ失効要求を送る。Google上の予定は残る。
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: ローカルの解除は完了。revoked=falseならGoogle側の失効要求に失敗。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties: { revoked: { type: boolean } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -205,7 +335,8 @@ components:
       required: [email, password]
       properties:
         email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
+        password:
+          { type: string, minLength: 12, maxLength: 128, writeOnly: true }
     AppUser:
       type: object
       additionalProperties: false
@@ -226,7 +357,8 @@ components:
       additionalProperties: false
       required: [authToken, ct0]
       properties:
-        authToken: { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
+        authToken:
+          { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
         ct0: { type: string, minLength: 20, maxLength: 4096, writeOnly: true }
     TweetFilterSettings:
       description: 有効な投稿通知は保存し、一覧取得時に選択した種類のいずれかへ一致する告知を表示する。requireDateがtrueの場合のみ本文の日付表現を必須とする。省略時は旧クライアント互換のためtrue。新規利用者の既定設定はfalse。
@@ -246,7 +378,40 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [live_ticket, goods, media_appearance, event, live_performance, livestream, video_release, music_release, screen_release, publication, media_article, fan_meet, exhibition, popup_store, collaboration, new_product, restock, sale, purchase_bonus, giveaway, fanclub, voting, recruitment, game_release, game_event, competition, service_update, digital_product, reservation, important_update, activity_update]
+            enum:
+              [
+                live_ticket,
+                goods,
+                media_appearance,
+                event,
+                live_performance,
+                livestream,
+                video_release,
+                music_release,
+                screen_release,
+                publication,
+                media_article,
+                fan_meet,
+                exhibition,
+                popup_store,
+                collaboration,
+                new_product,
+                restock,
+                sale,
+                purchase_bonus,
+                giveaway,
+                fanclub,
+                voting,
+                recruitment,
+                game_release,
+                game_event,
+                competition,
+                service_update,
+                digital_product,
+                reservation,
+                important_update,
+                activity_update,
+              ]
     TweetFilterAccountSettings:
       type: object
       additionalProperties: false
@@ -275,12 +440,59 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [live_ticket, goods, media_appearance, event, live_performance, livestream, video_release, music_release, screen_release, publication, media_article, fan_meet, exhibition, popup_store, collaboration, new_product, restock, sale, purchase_bonus, giveaway, fanclub, voting, recruitment, game_release, game_event, competition, service_update, digital_product, reservation, important_update, activity_update]
+            enum:
+              [
+                live_ticket,
+                goods,
+                media_appearance,
+                event,
+                live_performance,
+                livestream,
+                video_release,
+                music_release,
+                screen_release,
+                publication,
+                media_article,
+                fan_meet,
+                exhibition,
+                popup_store,
+                collaboration,
+                new_product,
+                restock,
+                sale,
+                purchase_bonus,
+                giveaway,
+                fanclub,
+                voting,
+                recruitment,
+                game_release,
+                game_event,
+                competition,
+                service_update,
+                digital_product,
+                reservation,
+                important_update,
+                activity_update,
+              ]
         isOverridden: { type: boolean }
     TweetContent:
       type: object
       additionalProperties: false
-      required: [tweetId, text, authorDisplayName, authorHandle, profileImageUrl, originalUrl, notificationType, sourceTag, notifiedAt, receivedAt, announcementDates]
+      required:
+        [
+          tweetId,
+          text,
+          authorDisplayName,
+          authorHandle,
+          profileImageUrl,
+          originalUrl,
+          notificationType,
+          sourceTag,
+          notifiedAt,
+          receivedAt,
+          announcementDates,
+          calendarCandidates,
+        ]
       properties:
         tweetId: { type: string, pattern: '^[0-9]{1,32}$' }
         text: { type: string, minLength: 1, maxLength: 10000 }
@@ -296,6 +508,10 @@ components:
           type: array
           description: 本文から自動抽出した日付表記。取得時に保存本文から再計算するため既存投稿にも適用される。抽出不可なら空配列。年・タイムゾーンは補完せず、相対日付は投稿時点の表記のまま返す。
           items: { $ref: '#/components/schemas/AnnouncementDate' }
+        calendarCandidates:
+          type: array
+          description: 通知本文から日本時間の予定を作成。補完が必要ならrequiresReview=true。日時不明でもmanual候補を返す。
+          items: { $ref: '#/components/schemas/CalendarEventCandidate' }
     AnnouncementDate:
       type: object
       additionalProperties: false
@@ -309,6 +525,65 @@ components:
           type: string
           enum: [deadline, start, period, date]
           description: 前後の語句から推定した用途。deadline=締切、start=開始、period=期間、date=用途未確定の日程。確定情報として扱わず元投稿で確認する。
+    CalendarEventCandidate:
+      type: object
+      required:
+        [
+          id,
+          kind,
+          title,
+          sourceText,
+          startAt,
+          endAt,
+          allDay,
+          timeZone,
+          location,
+          requiresReview,
+          notes,
+        ]
+      properties:
+        id: { type: string, pattern: '^(?:[a-f0-9]{64}|manual)$' }
+        kind: { type: string, enum: [deadline, start, period, date, manual] }
+        title: { type: string }
+        sourceText: { type: string }
+        startAt: { type: [string, 'null'], format: date-time }
+        endAt: { type: [string, 'null'], format: date-time }
+        allDay: { type: boolean }
+        timeZone: { const: Asia/Tokyo }
+        location: { type: string }
+        requiresReview: { type: boolean }
+        notes: { type: array, items: { type: string } }
+    CalendarEventInput:
+      type: object
+      required: [candidateId, reviewed, title, startAt, endAt, allDay, timeZone]
+      properties:
+        candidateId: { type: string, pattern: '^(?:[a-f0-9]{64}|manual)$' }
+        reviewed:
+          { type: boolean, description: 補完や手入力がある候補はtrueが必須 }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startAt:
+          {
+            type: string,
+            format: date-time,
+            description: UTCまたはオフセット付きの日時,
+          }
+        endAt:
+          {
+            type: string,
+            format: date-time,
+            description: 開始より後かつ366日以内。終日は指定タイムゾーンで排他的な終了日,
+          }
+        allDay: { type: boolean }
+        timeZone: { type: string, maxLength: 64, example: Asia/Tokyo }
+        location: { type: string, maxLength: 500 }
+    CalendarRegistration:
+      type: object
+      required: [tweetId, candidateId, eventId, htmlUrl]
+      properties:
+        tweetId: { type: string }
+        candidateId: { type: string }
+        eventId: { type: string }
+        htmlUrl: { type: string, format: uri }
     ErrorResponse:
       type: object
       required: [statusCode, message]
@@ -319,22 +594,51 @@ components:
             - { type: string }
             - { type: array, items: { type: string } }
         error: { type: string }
+        code:
+          {
+            type: string,
+            description: Google再連携時はGOOGLE_RECONNECT_REQUIRED,
+          }
   responses:
     NotFound:
       description: 本人の直接通知を確認済みのアカウントが見つからない
-      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+      content:
+        {
+          application/json:
+            { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+        }
     BadRequest:
       description: 入力が不正
-      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+      content:
+        {
+          application/json:
+            { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+        }
     Unauthorized:
       description: 認証が不正または期限切れ
-      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+      content:
+        {
+          application/json:
+            { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+        }
     Conflict:
       description: 既に登録済み
-      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+      content:
+        {
+          application/json:
+            { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+        }
     TooManyRequests:
       description: 認証試行回数が上限を超過
-      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+      content:
+        {
+          application/json:
+            { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+        }
     ServiceUnavailable:
       description: 外部連携または設定が利用不可
-      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+      content:
+        {
+          application/json:
+            { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+        }

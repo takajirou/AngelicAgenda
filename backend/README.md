@@ -126,3 +126,7 @@ docker run --detach --rm --name angelic-agenda-source-test \
 TEST_DATABASE_URL=postgres://notification_test@127.0.0.1:55432/notification_test npm run test:postgres
 docker stop angelic-agenda-source-test
 ```
+
+## Googleカレンダーへの登録
+
+告知カードから、初回のGoogle認証後にメインカレンダーへ予定を登録できます。日時が曖昧な場合は確認・編集して登録します。OAuth設定、環境変数、デプロイ方法、保存範囲は [Googleカレンダー設定手順](../docs/google-calendar-setup.md) を参照してください。設定がない環境では連携機能のみ無効になります。

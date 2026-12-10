@@ -9,6 +9,14 @@ export class SecretService {
     return this.readRequired('AUTH_PEPPER', 'AUTH_PEPPER_FILE', 32);
   }
 
+  googleCalendarClientSecret(): string {
+    return this.readRequired(
+      'GOOGLE_CALENDAR_CLIENT_SECRET',
+      'GOOGLE_CALENDAR_CLIENT_SECRET_FILE',
+      16,
+    );
+  }
+
   xSessionEncryptionKey(): Buffer {
     const encoded = this.readRequired(
       'X_SESSION_ENCRYPTION_KEY',

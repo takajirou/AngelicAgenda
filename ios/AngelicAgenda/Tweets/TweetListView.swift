@@ -5,6 +5,7 @@ struct TweetListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: TweetListViewModel
     @StateObject private var filterSettings = TweetFilterSettingsViewModel()
+    @StateObject private var googleCalendar = GoogleCalendarViewModel()
     let session: AppSession
     @State private var pendingDestructiveAction: DestructiveAction?
     @State private var isFilterSettingsPresented = false
@@ -23,6 +24,9 @@ struct TweetListView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .accessibilityIdentifier("account-pages")
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.selectedAuthorHandle)
+            .onChange(of: googleCalendar.requiresAuthentication) { _, required in
+                if required { authentication.invalidateSession() }
+            }
             .onChange(of: filterSettings.accounts.map(\.authorHandle)) { _, handles in
                 viewModel.reconcileAccountSelection(authorHandles: handles)
             }
@@ -49,6 +53,16 @@ struct TweetListView: View {
                             .font(.caption)
                             .padding(8)
                     }
+                    if let message = googleCalendar.errorMessage {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(message, systemImage: "calendar.badge.exclamationmark")
+                            Button("閉じる") { googleCalendar.clearError() }
+                        }
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground))
+                    }
                     if let message = filterSettings.errorMessage {
                         VStack(alignment: .leading, spacing: 8) {
                             Label(message, systemImage: "exclamationmark.triangle")
@@ -65,6 +79,22 @@ struct TweetListView: View {
             }
             .navigationTitle("告知")
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if googleCalendar.statusErrorMessage != nil {
+                            Button("連携状態を再読み込み") { Task { await googleCalendar.load(session: session) } }
+                        } else if !googleCalendar.available {
+                            Text("Googleカレンダー連携は現在利用できません")
+                        } else if googleCalendar.connected {
+                            Text("Googleカレンダー連携済み")
+                            Button("Googleとの連携を解除", role: .destructive) { pendingDestructiveAction = .disconnectGoogleCalendar }
+                        } else {
+                            Button("Googleカレンダーを連携") { Task { await googleCalendar.connect(session: session) } }
+                        }
+                    } label: { Image(systemName: googleCalendar.connected ? "calendar.badge.checkmark" : "calendar.badge.plus") }
+                    .accessibilityLabel("Googleカレンダー")
+                    .disabled(googleCalendar.isLoading || googleCalendar.isWorking)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isFilterSettingsPresented = true
@@ -139,10 +169,15 @@ struct TweetListView: View {
                     let action = pendingDestructiveAction
                     pendingDestructiveAction = nil
                     Task {
-                        viewModel.reset()
                         switch action {
-                        case .disconnectX: await authentication.disconnectX()
-                        case .deleteAccount: await authentication.deleteAccount()
+                        case .disconnectX:
+                            viewModel.reset()
+                            await authentication.disconnectX()
+                        case .deleteAccount:
+                            viewModel.reset()
+                            await authentication.deleteAccount()
+                        case .disconnectGoogleCalendar:
+                            await googleCalendar.disconnect(session: session)
                         case nil: break
                         }
                     }
@@ -195,7 +230,7 @@ struct TweetListView: View {
                 }
             } else {
                 List(tweets) { tweet in
-                    TweetContentRow(tweet: tweet)
+                    TweetContentRow(tweet: tweet, googleCalendar: googleCalendar, session: session)
                 }
                 .listStyle(.plain)
                 .refreshable {
@@ -209,7 +244,9 @@ struct TweetListView: View {
         guard !filterSettings.isSaving else { return }
         async let tweets: () = loadTweets()
         async let settings: () = loadFilterSettings()
-        _ = await (tweets, settings)
+        async let calendar: () = googleCalendar.load(session: session)
+        _ = await (tweets, settings, calendar)
+        if googleCalendar.requiresAuthentication { authentication.invalidateSession() }
     }
 
     private func loadFilterSettings() async {
@@ -261,9 +298,11 @@ private enum AccountPage: Hashable {
 private enum DestructiveAction {
     case disconnectX
     case deleteAccount
+    case disconnectGoogleCalendar
 
     var title: String {
         switch self {
+        case .disconnectGoogleCalendar: "Googleカレンダーとの連携を解除しますか？"
         case .disconnectX: "X連携を解除しますか？"
         case .deleteAccount: "アカウントを削除しますか？"
         }
@@ -271,6 +310,7 @@ private enum DestructiveAction {
 
     var buttonTitle: String {
         switch self {
+        case .disconnectGoogleCalendar: "Googleとの連携を解除"
         case .disconnectX: "X連携を解除"
         case .deleteAccount: "完全に削除"
         }
@@ -278,6 +318,7 @@ private enum DestructiveAction {
 
     var message: String {
         switch self {
+        case .disconnectGoogleCalendar: "保存したGoogle接続情報を削除します。登録した予定はGoogleカレンダーに残ります。"
         case .disconnectX: "通知の受信を停止し、保存したX接続情報を削除します。"
         case .deleteAccount: "X連携、保存したポスト、ログイン情報を削除します。この操作は取り消せません。"
         }
@@ -286,6 +327,8 @@ private enum DestructiveAction {
 
 struct TweetContentRow: View {
     let tweet: TweetContent
+    var googleCalendar: GoogleCalendarViewModel? = nil
+    var session: AppSession? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -337,6 +380,10 @@ struct TweetContentRow: View {
                 Text(tweet.text)
                     .font(.body)
                     .textSelection(.enabled)
+
+                if let googleCalendar, let session {
+                    CalendarEventActionsView(tweet: tweet, viewModel: googleCalendar, session: session)
+                }
 
                 HStack {
                     Text(tweet.receivedAt.formatted(date: .abbreviated, time: .shortened))

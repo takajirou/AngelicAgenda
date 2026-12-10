@@ -162,6 +162,11 @@ GitHubリポジトリの「Settings > Environments」で`production` environment
 | `X_API_BEARER_TOKEN` | `deploy\secrets\x_api_bearer_token`の内容 |
 | `CLOUDFLARE_TUNNEL_TOKEN` | `deploy\secrets\cloudflare_tunnel_token`の内容 |
 | `PGWEB_AUTH_PASSWORD` | `deploy\secrets\pgweb_auth_password`の内容 |
+| `GOOGLE_CALENDAR_CLIENT_ID`（任意） | Google Cloudで発行したウェブOAuthクライアントID |
+| `GOOGLE_CALENDAR_CLIENT_SECRET`（任意） | 同クライアントのシークレット文字列 |
+| `GOOGLE_CALENDAR_REDIRECT_URI`（任意） | `https://agenda-api.takajirou.app/integrations/google-calendar/callback` |
+
+Google連携を使う場合は、Google用の3つをすべて登録します。未登録なら連携のみ無効、一部だけ登録した場合はデプロイ前にエラーとなります。Actionsはシークレットをファイルへ保存し、Google用の追加Compose設定を自動で使用します。ローカルの`.env`は本番へ転送しません。設定変更後は、変更を含む`main`へ反映してから「Actions > Deploy production > Run workflow」で再デプロイします。
 
 `AUTH_PEPPER`と`X_SESSION_ENCRYPTION_KEY`を失うと既存のログインセッションやX連携を復元できません。安全な場所へバックアップし、通常のデプロイでは値を変更しないでください。自動実行を止めないため、`production` environmentにrequired reviewerは設定しません。
 
@@ -218,3 +223,7 @@ XセッションはPostgreSQLバックアップ内で暗号化されています
 - iOSアプリ本体は実機、TestFlightまたはApp Storeで配布します。
 - Web Push通知に本文や投稿URLが含まれない場合、その通知からツイート内容は作成されません。
 - 通知は全投稿の取得や停止中の通知の回収を保証するものではありません。
+
+## Googleカレンダーへの登録
+
+告知カードから、初回のGoogle認証後にメインカレンダーへ予定を登録できます。日時が曖昧な場合は確認・編集して登録します。OAuth設定、環境変数、デプロイ方法、保存範囲は [Googleカレンダー設定手順](../docs/google-calendar-setup.md) を参照してください。設定がない環境では連携機能のみ無効になります。
