@@ -30,4 +30,5 @@ export interface CalendarEventInput {
   allDay: boolean;
   timeZone: string;
   location?: string;
+  details?: string;
 }

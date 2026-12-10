@@ -21,7 +21,7 @@ describe('buildCalendarEventCandidates', () => {
       timeZone: 'Asia/Tokyo',
       location: '東京ホール',
       allDay: false,
-      requiresReview: false,
+      requiresReview: true,
     });
     expect(event.sourceText).toContain('20:00');
   });
@@ -36,7 +36,7 @@ describe('buildCalendarEventCandidates', () => {
     expect(events[1]).toMatchObject({
       startAt: '2026-12-20T14:59:00.000Z',
       endAt: '2026-12-20T15:00:00.000Z',
-      requiresReview: false,
+      requiresReview: true,
     });
     expect(events[0].id).not.toBe(events[1].id);
   });
@@ -45,7 +45,7 @@ describe('buildCalendarEventCandidates', () => {
       startAt: '2026-12-24T15:00:00.000Z',
       endAt: '2026-12-25T15:00:00.000Z',
       allDay: true,
-      requiresReview: false,
+      requiresReview: true,
     });
     expect(
       candidates('販売期間：2026年12月25日〜2026年12月27日')[0],

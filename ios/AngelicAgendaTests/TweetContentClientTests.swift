@@ -26,7 +26,10 @@ final class TweetContentClientTests: XCTestCase {
               "id":"manual", "kind":"manual", "title":"予定", "sourceText":"11月1日",
               "startAt":"2026-10-31T15:00:00.000Z", "endAt":"2026-11-01T15:00:00.000Z",
               "allDay":true, "timeZone":"Asia/Tokyo", "location":"東京",
-              "requiresReview":true, "notes":["年の確認が必要です"]
+              "requiresReview":true, "notes":["年の確認が必要です"],
+              "details":{"eventName":"音楽の時間", "eventType":"media_appearance",
+                "performers":["Novelbright"], "performersSource":"account",
+                "summary":"番組名：音楽の時間 / 出演者：Novelbright（アカウント名から推定）", "requiresReview":true}
             }],
             "announcementDates": [
               {"text": "11月1日 10:00〜11月7日 23:59", "kind": "period"},
@@ -77,6 +80,10 @@ final class TweetContentClientTests: XCTestCase {
         XCTAssertEqual(tweets[0].calendarCandidates?.count, 1)
         XCTAssertEqual(tweets[0].calendarCandidates?.first?.requiresReview, true)
         XCTAssertNotNil(tweets[0].calendarCandidates?.first?.draft)
+        XCTAssertEqual(tweets[0].calendarCandidates?.first?.details?.eventName, "音楽の時間")
+        XCTAssertEqual(tweets[0].calendarCandidates?.first?.details?.performers, ["Novelbright"])
+        XCTAssertEqual(tweets[0].calendarCandidates?.first?.details?.performersSource, "account")
+        XCTAssertTrue(tweets[0].calendarCandidates?.first?.draft?.details.contains("音楽の時間") == true)
         XCTAssertEqual(tweets[0].announcementDates, [
             AnnouncementDate(text: "11月1日 10:00〜11月7日 23:59", kind: .period),
             AnnouncementDate(text: "11月7日 23:59", kind: .deadline),

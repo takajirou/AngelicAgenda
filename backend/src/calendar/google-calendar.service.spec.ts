@@ -108,7 +108,7 @@ describe('GoogleCalendarService', () => {
       endAt: candidate.endAt!,
       allDay: false,
       timeZone: 'Asia/Tokyo',
-      reviewed: false,
+      reviewed: true,
       location: candidate.location,
     };
     events.clear();
@@ -231,6 +231,66 @@ describe('GoogleCalendarService', () => {
     expect(body).not.toHaveProperty('attendees');
   });
 
+  it('registers extracted program and performer details, and allows reviewed edits', async () => {
+    tweet.text =
+      '番組名：音楽の時間\n2026年12月25日19:00〜21:00\n出演：Novelbright、なとり\n会場：東京スタジオ';
+    const candidate = buildCalendarEventCandidates(tweet)[0];
+    const result = await service.register(userId, '123', {
+      ...input,
+      candidateId: candidate.id,
+      title: candidate.title,
+      startAt: candidate.startAt!,
+      endAt: candidate.endAt!,
+      location: candidate.location,
+    });
+    expect(events.get(result.eventId)).toMatchObject({
+      summary: 'Novelbright・なとり「音楽の時間」出演',
+      location: '東京スタジオ',
+    });
+    expect(events.get(result.eventId)!.description).toContain(
+      '番組名：音楽の時間',
+    );
+    expect(events.get(result.eventId)!.description).toContain(
+      '出演者：Novelbright、なとり',
+    );
+    expect(events.get(result.eventId)!.description).toContain(
+      tweet.originalUrl,
+    );
+    events.clear();
+    const edited = await service.register(userId, '123', {
+      ...input,
+      candidateId: candidate.id,
+      details: '確認済みの内容 <追加メモ>',
+      location: '大阪スタジオ',
+    });
+    expect(events.get(edited.eventId)!.location).toBe('大阪スタジオ');
+    expect(events.get(edited.eventId)!.description).toContain(
+      '確認済みの内容 &lt;追加メモ&gt;',
+    );
+  });
+
+  it('rejects an inferred performer until the user has reviewed the content', async () => {
+    tweet.text =
+      'テレビ番組「音楽の時間」に出演します！\n2026年12月25日19:00〜21:00';
+    tweet.authorDisplayName = 'Novelbright OFFICIAL';
+    const candidate = buildCalendarEventCandidates(tweet)[0];
+    await expect(
+      service.register(userId, '123', {
+        ...input,
+        candidateId: candidate.id,
+        reviewed: false,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(insertEventSpy).not.toHaveBeenCalled();
+    await expect(
+      service.register(userId, '123', {
+        ...input,
+        candidateId: candidate.id,
+        reviewed: true,
+      }),
+    ).resolves.toMatchObject({ duplicate: false });
+  });
+
   it('rejects posts belonging to another user and unrecognized candidates', async () => {
     await expect(
       service.register('other-user', '123', input),
@@ -247,7 +307,7 @@ describe('GoogleCalendarService', () => {
   it('requires explicit review of completed years and manual dates', async () => {
     tweet.text = '公演：12月25日18:00';
     const candidate = buildCalendarEventCandidates(tweet)[0];
-    const edited = { ...input, candidateId: candidate.id };
+    const edited = { ...input, candidateId: candidate.id, reviewed: false };
     await expect(
       service.register(userId, '123', edited),
     ).rejects.toBeInstanceOf(BadRequestException);

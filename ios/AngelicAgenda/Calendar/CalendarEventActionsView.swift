@@ -11,14 +11,28 @@ struct CalendarEventActionsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(candidates) { candidate in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(candidate.scheduleText)
+                        Text(candidate.title)
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
+                        Text(candidate.scheduleText)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let details = candidate.details {
+                            Text(details.summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !candidate.location.isEmpty {
+                            Label("会場：\(candidate.location)", systemImage: "mappin.and.ellipse")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         ForEach(candidate.notes.filter { $0 != "日本時間として登録します" }, id: \.self) { note in
                             Text(note).font(.caption).foregroundStyle(.secondary)
                         }
                         if candidate.requiresReview {
-                            Label("日時の確認が必要です", systemImage: "pencil.circle")
+                            Label("予定の内容・日時の確認が必要です", systemImage: "pencil.circle")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -72,6 +86,7 @@ private struct CalendarEventEditorView: View {
     @State private var end: Date
     @State private var allDay: Bool
     @State private var location: String
+    @State private var details: String
     @State private var confirmed = false
 
     init(candidate: CalendarEventCandidate, tweet: TweetContent, viewModel: GoogleCalendarViewModel, session: AppSession) {
@@ -88,6 +103,7 @@ private struct CalendarEventEditorView: View {
         _end = State(initialValue: candidate.allDay ? (calendar.date(byAdding: .day, value: -1, to: end) ?? start) : end)
         _allDay = State(initialValue: candidate.allDay)
         _location = State(initialValue: candidate.location)
+        _details = State(initialValue: candidate.details?.summary ?? "")
     }
 
     private var draft: CalendarEventDraft {
@@ -97,7 +113,7 @@ private struct CalendarEventEditorView: View {
             candidateId: candidate.id, reviewed: confirmed, title: title,
             startAt: allDay ? calendar.startOfDay(for: start) : start,
             endAt: allDay ? (calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end)) ?? end) : end,
-            allDay: allDay, timeZone: candidate.timeZone, location: location
+            allDay: allDay, timeZone: candidate.timeZone, location: location, details: details
         )
     }
 
@@ -106,6 +122,8 @@ private struct CalendarEventEditorView: View {
             Form {
                 Section("予定の内容") {
                     TextField("タイトル", text: $title)
+                    TextField("内容（出演者・番組名・イベント名など）", text: $details, axis: .vertical)
+                        .lineLimit(3...10)
                     TextField("場所（任意）", text: $location)
                     Toggle("終日", isOn: $allDay)
                     DatePicker("開始", selection: $start, displayedComponents: allDay ? [.date] : [.date, .hourAndMinute])
@@ -115,10 +133,10 @@ private struct CalendarEventEditorView: View {
                     if !candidate.sourceText.isEmpty { Text(candidate.sourceText) }
                     ForEach(candidate.notes, id: \.self) { note in Text(note).font(.footnote) }
                     Link("元のポストを確認", destination: tweet.originalUrl)
-                    Toggle("タイトルと日時を確認しました", isOn: $confirmed)
+                    Toggle("予定の内容と日時を確認しました", isOn: $confirmed)
                 }
                 if !draft.isValid {
-                    Text("タイトルを入力し、終了を開始より後にしてください。期間は366日以内です。")
+                    Text("タイトルは200文字、内容は2000文字以内で入力し、終了を開始より後にしてください。期間は366日以内です。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
