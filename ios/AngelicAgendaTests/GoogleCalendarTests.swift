@@ -8,6 +8,61 @@ final class GoogleCalendarTests: XCTestCase {
         CalendarEventDraft(candidateId: "manual", reviewed: true, title: "ライブ", startAt: Date(timeIntervalSince1970: 1_800_000_000), endAt: Date(timeIntervalSince1970: 1_800_003_600), allDay: false, timeZone: "Asia/Tokyo", location: "東京", details: "番組名：音楽の時間 / 出演者：Novelbright")
     }
 
+    func testEventNameAndDateUseSeparateDisplayValues() throws {
+        let event = try candidate(title: "日程：イベント名", name: "星の旅", start: "2026-12-25T10:00:00Z", end: "2026-12-25T12:00:00Z")
+        XCTAssertEqual(event.displayTitle, "星の旅")
+        XCTAssertEqual(event.scheduleText, "日程：12月25日 19:00〜21:00")
+        XCTAssertEqual(event.draft?.title, "星の旅")
+        XCTAssertEqual(event.draft?.startAt, event.startAt)
+    }
+
+    func testGenreUsesTheServerLabelAndFallsBackForOlderResponses() throws {
+        let event = try candidate(title: "星の旅", name: "星の旅", start: nil, end: nil)
+        XCTAssertEqual(event.genreTitle, "イベント情報")
+        var labeled = event
+        labeled.details?.genreLabel = "ライブ・公演情報"
+        XCTAssertEqual(labeled.genreTitle, "ライブ・公演情報")
+        let legacy = try candidate(title: "星の旅", name: nil, start: nil, end: nil)
+        XCTAssertEqual(legacy.genreTitle, "未分類")
+    }
+
+    func testLegacyTitlesDoNotPutAnEventNameAfterTheDateLabel() throws {
+        let event = try candidate(title: "日程：星の旅", name: nil, start: "2026-12-25T10:00:00Z", end: "2026-12-25T12:00:00Z")
+        XCTAssertEqual(event.displayTitle, "星の旅")
+        XCTAssertEqual(event.draft?.title, "星の旅")
+        XCTAssertEqual(event.scheduleText, "日程：12月25日 19:00〜21:00")
+    }
+
+    func testAllDayDatesUseInclusiveDisplayAndExclusiveCalendarEnd() throws {
+        let event = try candidate(title: "星の旅", name: nil, start: "2026-12-24T15:00:00Z", end: "2026-12-25T15:00:00Z", allDay: true)
+        XCTAssertEqual(event.scheduleText, "日程：12月25日（終日）")
+        XCTAssertEqual(event.draft?.endAt, event.endAt)
+        let withoutEnd = try candidate(title: "星の旅", name: nil, start: "2026-12-24T15:00:00Z", end: nil, allDay: true)
+        XCTAssertEqual(withoutEnd.scheduleText, "日程：12月25日（終日）")
+        XCTAssertNil(withoutEnd.draft)
+        let range = try candidate(title: "星の旅", name: nil, start: "2026-12-24T15:00:00Z", end: "2026-12-27T15:00:00Z", allDay: true)
+        XCTAssertEqual(range.scheduleText, "日程：12月25日〜12月27日（終日）")
+    }
+
+    func testUnknownDatesAndYearCrossingRangesRemainClear() throws {
+        let unknown = try candidate(title: "星の旅", name: nil, start: nil, end: nil)
+        XCTAssertEqual(unknown.scheduleText, "日程：未確定")
+        let range = try candidate(title: "星の旅", name: nil, start: "2026-12-31T14:00:00Z", end: "2026-12-31T16:00:00Z")
+        XCTAssertEqual(range.scheduleText, "日程：2026年12月31日 23:00〜2027年1月1日 1:00")
+    }
+
+    private func candidate(title: String, name: String?, start: String?, end: String?, allDay: Bool = false) throws -> CalendarEventCandidate {
+        var object: [String: Any] = ["id": "manual", "kind": "date", "title": title, "sourceText": "", "allDay": allDay, "timeZone": "Asia/Tokyo", "location": "", "requiresReview": false, "notes": []]
+        object["startAt"] = start.map { $0 as Any } ?? NSNull()
+        object["endAt"] = end.map { $0 as Any } ?? NSNull()
+        if let name {
+            object["details"] = ["eventName": name, "eventType": "event", "performers": [], "performersSource": "unknown", "summary": "", "requiresReview": false] as [String: Any]
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(CalendarEventCandidate.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
     func testFirstRegistrationAuthorizesThenRegistersAndLaterRegistrationReusesConnection() async {
         let client = CalendarClientSpy()
         client.statusValue = GoogleCalendarStatus(available: true, connected: false, events: [])

@@ -16,22 +16,49 @@ struct CalendarEventCandidate: Decodable, Equatable, Identifiable, Sendable {
 
     var draft: CalendarEventDraft? {
         guard let startAt, let endAt else { return nil }
-        return CalendarEventDraft(candidateId: id, title: title, startAt: startAt, endAt: endAt, allDay: allDay, timeZone: timeZone, location: location, details: details?.summary ?? "")
+        return CalendarEventDraft(candidateId: id, title: displayTitle, startAt: startAt, endAt: endAt, allDay: allDay, timeZone: timeZone, location: location, details: details?.summary ?? "")
+    }
+
+    var displayTitle: String {
+        if let name = details?.eventName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        let name = title.replacingOccurrences(of: "^(?:日程|締切|開始|期間)\\s*[:：]\\s*", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "イベント名未確定" : name
+    }
+
+    var genreTitle: String {
+        if let label = details?.genreLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty { return label }
+        guard let eventType = details?.eventType else { return "未分類" }
+        if eventType == "release" { return "発売・配信" }
+        return TweetFilterCategory(rawValue: eventType)?.title ?? "未分類"
     }
 
     var scheduleText: String {
-        guard let startAt else { return "日時の入力が必要です" }
+        guard let startAt else { return "日程：未確定" }
         let zone = TimeZone(identifier: timeZone) ?? .gmt
-        let style = Date.FormatStyle(date: .abbreviated, time: allDay ? .omitted : .shortened, locale: Locale(identifier: "ja_JP"), timeZone: zone)
-        guard let endAt else { return startAt.formatted(style) + "〜（終了未定）" }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.calendar = calendar
+        formatter.timeZone = zone
+        let lastDay = allDay ? endAt.flatMap { calendar.date(byAdding: .day, value: -1, to: $0) } : endAt
+        let crossesYear = lastDay.map { calendar.component(.year, from: startAt) != calendar.component(.year, from: $0) } ?? false
+        formatter.dateFormat = crossesYear ? "yyyy年M月d日" : "M月d日"
+        let startDate = formatter.string(from: startAt)
+        let endDate = lastDay.map { formatter.string(from: $0) }
         if allDay {
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = zone
-            let lastDay = calendar.date(byAdding: .day, value: -1, to: endAt) ?? startAt
-            if calendar.isDate(startAt, inSameDayAs: lastDay) { return startAt.formatted(style) + "（終日）" }
-            return startAt.formatted(style) + "〜" + lastDay.formatted(style) + "（終日）"
+            if let lastDay, let endDate, !calendar.isDate(startAt, inSameDayAs: lastDay) {
+                return "日程：\(startDate)〜\(endDate)（終日）"
+            }
+            return "日程：\(startDate)（終日）"
         }
-        return startAt.formatted(style) + "〜" + endAt.formatted(style)
+        formatter.dateFormat = "H:mm"
+        let startTime = formatter.string(from: startAt)
+        guard let endAt else { return "日程：\(startDate) \(startTime)〜（終了未定）" }
+        let endTime = formatter.string(from: endAt)
+        let finalEnd = calendar.isDate(startAt, inSameDayAs: endAt) ? endTime : "\(endDate ?? startDate) \(endTime)"
+        return "日程：\(startDate) \(startTime)〜\(finalEnd)"
     }
 }
 
@@ -42,6 +69,7 @@ struct CalendarEventDetails: Decodable, Equatable, Sendable {
     let performersSource: String
     let summary: String
     let requiresReview: Bool
+    var genreLabel: String? = nil
 }
 
 struct CalendarEventDraft: Codable, Equatable, Sendable {

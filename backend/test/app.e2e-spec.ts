@@ -245,7 +245,7 @@ describe('AppController (e2e)', () => {
       .expect(200);
     const candidate = ingestion.body.tweet.calendarCandidates[0];
     expect(candidate).toMatchObject({
-      title: 'Novelbright・なとり「音楽の時間」出演',
+      title: '音楽の時間',
       location: '東京スタジオ',
       requiresReview: false,
       details: {

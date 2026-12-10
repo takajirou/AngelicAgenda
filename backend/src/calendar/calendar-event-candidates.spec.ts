@@ -15,7 +15,7 @@ describe('buildCalendarEventCandidates', () => {
       'ライブ開催決定\n2026年12月25日 18:00〜20:00\n会場：東京ホール',
     );
     expect(event).toMatchObject({
-      title: '日程：ライブ開催決定',
+      title: 'ライブ開催決定',
       startAt: '2026-12-25T09:00:00.000Z',
       endAt: '2026-12-25T11:00:00.000Z',
       timeZone: 'Asia/Tokyo',
