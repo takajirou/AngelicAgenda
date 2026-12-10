@@ -40,7 +40,7 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Mozilla AutoPushとX APIへの送信にHTTPSが必要。受信方向はTraefikだけに限定する。
+    # Mozilla AutoPush・X API・Google OAuth/Calendar APIへの送信にHTTPSが必要。受信方向はTraefikだけに限定する。
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

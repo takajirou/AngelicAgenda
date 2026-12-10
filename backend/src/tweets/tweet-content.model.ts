@@ -2,6 +2,10 @@ import {
   extractAnnouncementDates,
   type AnnouncementDate,
 } from '../tweet-filters/announcement-dates.js';
+import {
+  buildCalendarEventCandidates,
+  type CalendarEventCandidate,
+} from '../calendar/calendar-event-candidates.js';
 
 export interface TweetContent {
   tweetId: string;
@@ -21,6 +25,7 @@ export interface StoredTweetContent extends Omit<
   'notifiedAt' | 'receivedAt'
 > {
   announcementDates: AnnouncementDate[];
+  calendarCandidates: CalendarEventCandidate[];
   notifiedAt: string | null;
   receivedAt: string;
 }
@@ -40,6 +45,7 @@ export function serializeTweetContent(tweet: TweetContent): StoredTweetContent {
   return {
     ...tweet,
     announcementDates: extractAnnouncementDates(tweet.text),
+    calendarCandidates: buildCalendarEventCandidates(tweet),
     notifiedAt: tweet.notifiedAt?.toISOString() ?? null,
     receivedAt: tweet.receivedAt.toISOString(),
   };

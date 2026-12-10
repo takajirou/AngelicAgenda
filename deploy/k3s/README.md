@@ -169,3 +169,7 @@ DBバックアップに加えて、同じ`X_SESSION_ENCRYPTION_KEY`も別の安�
 - PostgreSQLを削除してもPVCは残ります。PVC削除はDBを失う破壊的操作です。
 - iOSアプリの接続先は`https://agenda-api.takajirou.app`に固定されています。別ホスト名を使う場合はiOS側も同時に更新してください。
 
+
+## Googleカレンダーへの登録
+
+告知カードから、初回のGoogle認証後にメインカレンダーへ予定を登録できます。日時が曖昧な場合は確認・編集して登録します。OAuth設定、環境変数、デプロイ方法、保存範囲は [Googleカレンダー設定手順](../../docs/google-calendar-setup.md) を参照してください。設定がない環境では連携機能のみ無効になります。

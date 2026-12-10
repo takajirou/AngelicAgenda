@@ -75,7 +75,17 @@ export class PostgresTweetContentRepository extends TweetContentRepository {
     const inserted = result.rows[0];
     if (inserted) return { duplicate: false, tweet: this.mapRow(inserted) };
 
-    const existing = await this.database.query<TweetContentRow>(
+    const duplicate = await this.findById(userId, tweet.tweetId);
+    if (!duplicate)
+      throw new Error('Tweet content disappeared after duplicate detection');
+    return { duplicate: true, tweet: duplicate };
+  }
+
+  async findById(
+    userId: string,
+    tweetId: string,
+  ): Promise<TweetContent | null> {
+    const result = await this.database.query<TweetContentRow>(
       `SELECT t.tweet_id, t.text, t.author_display_name, t.author_handle,
          profile.profile_image_url, t.original_url, t.notification_type,
          t.source_tag, t.notified_at, t.received_at
@@ -88,12 +98,9 @@ export class PostgresTweetContentRepository extends TweetContentRepository {
          LIMIT 1
        ) profile ON true
        WHERE t.user_id = $1 AND t.tweet_id = $2`,
-      [userId, tweet.tweetId],
+      [userId, tweetId],
     );
-    const duplicate = existing.rows[0];
-    if (!duplicate)
-      throw new Error('Tweet content disappeared after duplicate detection');
-    return { duplicate: true, tweet: this.mapRow(duplicate) };
+    return result.rows[0] ? this.mapRow(result.rows[0]) : null;
   }
 
   async findLatest(userId: string, limit: number): Promise<TweetContent[]> {

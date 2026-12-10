@@ -71,6 +71,9 @@ jobs:
           X_API_BEARER_TOKEN: ${{ secrets.X_API_BEARER_TOKEN }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
           PGWEB_AUTH_PASSWORD: ${{ secrets.PGWEB_AUTH_PASSWORD }}
+          GOOGLE_CALENDAR_CLIENT_ID: ${{ secrets.GOOGLE_CALENDAR_CLIENT_ID }}
+          GOOGLE_CALENDAR_CLIENT_SECRET: ${{ secrets.GOOGLE_CALENDAR_CLIENT_SECRET }}
+          GOOGLE_CALENDAR_REDIRECT_URI: ${{ secrets.GOOGLE_CALENDAR_REDIRECT_URI }}
         run: |
           $ErrorActionPreference = "Stop"
           $secretDirectory = Join-Path $env:GITHUB_WORKSPACE "deploy\secrets"
@@ -95,12 +98,33 @@ jobs:
             [System.IO.File]::WriteAllText($path, $entry.Value.Trim(), $utf8WithoutBom)
           }
 
+          # Google連携は任意だが、一部だけの設定は反映漏れとして停止する。
+          $googleValues = @(
+            $env:GOOGLE_CALENDAR_CLIENT_ID
+            $env:GOOGLE_CALENDAR_CLIENT_SECRET
+            $env:GOOGLE_CALENDAR_REDIRECT_URI
+          )
+          $googleConfiguredCount = @($googleValues | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count
+          $googleSecretPath = Join-Path $secretDirectory "google_calendar_client_secret"
+          if ($googleConfiguredCount -eq 3) {
+            [System.IO.File]::WriteAllText($googleSecretPath, $env:GOOGLE_CALENDAR_CLIENT_SECRET.Trim(), $utf8WithoutBom)
+          }
+          elseif ($googleConfiguredCount -ne 0) {
+            throw "Google Calendar requires all three GOOGLE_CALENDAR secrets in the production environment."
+          }
+          elseif (Test-Path -LiteralPath $googleSecretPath) {
+            Remove-Item -LiteralPath $googleSecretPath -Force
+          }
+
           $legacySetupToken = Join-Path $secretDirectory "angelic_setup_token"
           if (Test-Path -LiteralPath $legacySetupToken) {
             Remove-Item -LiteralPath $legacySetupToken -Force
           }
 
       - name: Deploy and verify
+        env:
+          GOOGLE_CALENDAR_CLIENT_ID: ${{ secrets.GOOGLE_CALENDAR_CLIENT_ID }}
+          GOOGLE_CALENDAR_REDIRECT_URI: ${{ secrets.GOOGLE_CALENDAR_REDIRECT_URI }}
         shell: powershell -ExecutionPolicy Bypass -NoLogo -NoProfile -NonInteractive -Command ". '{0}'"
         run: >-
           ./deploy/scripts/deploy-production.ps1

@@ -12,6 +12,7 @@ struct TweetContent: Decodable, Equatable, Identifiable, Sendable {
     let notifiedAt: Date?
     let receivedAt: Date
     let announcementDates: [AnnouncementDate]?
+    var calendarCandidates: [CalendarEventCandidate]? = nil
 
     var id: String { tweetId }
 }

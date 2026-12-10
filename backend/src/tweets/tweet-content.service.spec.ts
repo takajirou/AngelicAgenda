@@ -23,6 +23,8 @@ class FakeTweetContentRepository extends TweetContentRepository {
       _rawPayload: Readonly<Record<string, unknown>>,
     ) => ({ duplicate: false, tweet }),
   );
+  readonly findById = vi.fn(async () => null);
+
   readonly findLatest = vi.fn(
     async (_userId: string, _limit: number) => [] as TweetContent[],
   );
@@ -93,7 +95,7 @@ describe('TweetContentService', () => {
 
     const result = await service.ingest(userId, payload);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       status: 'accepted',
       duplicate: false,
       tweet: {

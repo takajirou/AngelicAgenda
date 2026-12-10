@@ -67,3 +67,7 @@ xcodebuild \
 ## フィルター定義の同期
 
 種類の原本は[`shared/tweet-filter-categories.json`](../shared/tweet-filter-categories.json)です。`TweetFilterCategory.generated.swift`は直接編集せず、リポジトリルートで`node scripts/generate-tweet-filter-categories.mjs`を実行してバックエンド・OpenAPIと同期します。今回の対象は告知種類と日付の有無で、受付状況・料金・保存や完了の状態による条件は含みません。
+
+## Googleカレンダーへの登録
+
+告知カードから、初回のGoogle認証後にメインカレンダーへ予定を登録できます。日時が曖昧な場合は確認・編集して登録します。OAuth設定、環境変数、デプロイ方法、保存範囲は [Googleカレンダー設定手順](../docs/google-calendar-setup.md) を参照してください。設定がない環境では連携機能のみ無効になります。

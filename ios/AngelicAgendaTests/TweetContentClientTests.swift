@@ -22,6 +22,12 @@ final class TweetContentClientTests: XCTestCase {
             "sourceTag": "x_web_push",
             "notifiedAt": "2026-11-01T16:00:29Z",
             "receivedAt": "2026-11-01T16:00:30.781Z",
+            "calendarCandidates": [{
+              "id":"manual", "kind":"manual", "title":"予定", "sourceText":"11月1日",
+              "startAt":"2026-10-31T15:00:00.000Z", "endAt":"2026-11-01T15:00:00.000Z",
+              "allDay":true, "timeZone":"Asia/Tokyo", "location":"東京",
+              "requiresReview":true, "notes":["年の確認が必要です"]
+            }],
             "announcementDates": [
               {"text": "11月1日 10:00〜11月7日 23:59", "kind": "period"},
               {"text": "11月7日 23:59", "kind": "deadline"},
@@ -68,6 +74,9 @@ final class TweetContentClientTests: XCTestCase {
         XCTAssertEqual(tweets[0].originalUrl.absoluteString, "https://x.com/official/status/1234567890")
         XCTAssertNotNil(tweets[0].notifiedAt)
         XCTAssertEqual(tweets[0].receivedAt.timeIntervalSince1970, 1_793_548_830.781, accuracy: 0.001)
+        XCTAssertEqual(tweets[0].calendarCandidates?.count, 1)
+        XCTAssertEqual(tweets[0].calendarCandidates?.first?.requiresReview, true)
+        XCTAssertNotNil(tweets[0].calendarCandidates?.first?.draft)
         XCTAssertEqual(tweets[0].announcementDates, [
             AnnouncementDate(text: "11月1日 10:00〜11月7日 23:59", kind: .period),
             AnnouncementDate(text: "11月7日 23:59", kind: .deadline),
@@ -83,6 +92,7 @@ final class TweetContentClientTests: XCTestCase {
         """.utf8)
         let tweet = try JSONDecoder().decode(TweetContent.self, from: data)
         XCTAssertNil(tweet.announcementDates)
+        XCTAssertNil(tweet.calendarCandidates)
     }
 
     func testDecodesEmptyDateListForUndatedPosts() throws {

@@ -41,6 +41,24 @@ if ($encryptionKey -notmatch '^[0-9a-fA-F]{64}$') {
     throw 'x_session_encryption_key must contain exactly 64 hexadecimal characters.'
 }
 
+# Google用の追加Composeファイルは、設定がある環境だけで使用する。
+$composeArguments = @('-f', $composeFile)
+$googleClientId = [Environment]::GetEnvironmentVariable('GOOGLE_CALENDAR_CLIENT_ID')
+$googleRedirectUri = [Environment]::GetEnvironmentVariable('GOOGLE_CALENDAR_REDIRECT_URI')
+if (-not [string]::IsNullOrWhiteSpace($googleClientId) -or -not [string]::IsNullOrWhiteSpace($googleRedirectUri)) {
+    if ([string]::IsNullOrWhiteSpace($googleClientId) -or [string]::IsNullOrWhiteSpace($googleRedirectUri)) {
+        throw 'Google Calendar requires both GOOGLE_CALENDAR_CLIENT_ID and GOOGLE_CALENDAR_REDIRECT_URI.'
+    }
+    $googleSecretPath = Join-Path $secretDirectory 'google_calendar_client_secret'
+    if (-not (Test-Path -LiteralPath $googleSecretPath -PathType Leaf)) {
+        throw 'Google Calendar client secret file is missing.'
+    }
+    if ([System.IO.File]::ReadAllText($googleSecretPath).Trim().Length -lt 16) {
+        throw 'Google Calendar client secret file is shorter than required.'
+    }
+    $composeArguments += @('-f', (Join-Path $deployDirectory 'compose.google-calendar.yml'))
+}
+
 function Assert-NativeCommandSucceeded {
     param(
         [Parameter(Mandatory)]
@@ -58,19 +76,19 @@ Assert-NativeCommandSucceeded 'Docker availability check'
 docker compose version
 Assert-NativeCommandSucceeded 'Docker Compose availability check'
 
-docker compose -f $composeFile config --quiet
+docker compose @composeArguments config --quiet
 Assert-NativeCommandSucceeded 'Docker Compose configuration validation'
 
-docker compose -f $composeFile build backend
+docker compose @composeArguments build backend
 Assert-NativeCommandSucceeded 'Backend image build'
 
-docker compose -f $composeFile up --detach --wait --wait-timeout 120 database
+docker compose @composeArguments up --detach --wait --wait-timeout 120 database
 Assert-NativeCommandSucceeded 'Database startup'
 
-docker compose -f $composeFile exec -T --user postgres database sh /usr/local/share/angelic-agenda/sync-postgres-password.sh
+docker compose @composeArguments exec -T --user postgres database sh /usr/local/share/angelic-agenda/sync-postgres-password.sh
 Assert-NativeCommandSucceeded 'PostgreSQL password synchronization'
 
-docker compose -f $composeFile up --detach --remove-orphans --wait --wait-timeout 300
+docker compose @composeArguments up --detach --remove-orphans --wait --wait-timeout 300
 Assert-NativeCommandSucceeded 'Production service update'
 
 $healthCheckSucceeded = $false
