@@ -347,36 +347,6 @@ struct TweetContentRow: View {
                     Spacer(minLength: 0)
                 }
 
-                if let dates = tweet.announcementDates, !dates.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("日程（自動抽出）", systemImage: "calendar")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(dates) { date in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(date.kind.title)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Text(date.text)
-                                    .font(.subheadline.weight(.semibold))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .textSelection(.enabled)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                        Text("投稿時点の表記です。日時は元のポストで確認してください")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-                } else {
-                    Label("日時未確定", systemImage: "calendar.badge.questionmark")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
                 Text(tweet.text)
                     .font(.body)
                     .textSelection(.enabled)
