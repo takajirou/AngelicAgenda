@@ -232,6 +232,40 @@ describe('AppController (e2e)', () => {
     );
   });
 
+  it('keeps concrete event details from notification ingestion through the app list', async () => {
+    const text =
+      '【TV出演情報】\n番組名：音楽の時間\n2026年12月25日19:00〜21:00\n出演：Novelbright、なとり\n会場：東京スタジオ';
+    const ingestion = await request(app.getHttpServer())
+      .post(`/webhooks/x/${user.id}/signed-route`)
+      .send({
+        title: 'Novelbright OFFICIAL',
+        body: text,
+        data: { type: 'tweet', uri: 'https://x.com/official/status/123' },
+      })
+      .expect(200);
+    const candidate = ingestion.body.tweet.calendarCandidates[0];
+    expect(candidate).toMatchObject({
+      title: 'Novelbright・なとり「音楽の時間」出演',
+      location: '東京スタジオ',
+      requiresReview: false,
+      details: {
+        eventName: '音楽の時間',
+        performers: ['Novelbright', 'なとり'],
+        performersSource: 'body',
+      },
+    });
+    findLatestTweets.mockResolvedValueOnce([
+      saveTweet.mock.calls[0][1] as TweetContent,
+    ]);
+    await request(app.getHttpServer())
+      .get('/tweets')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body[0].calendarCandidates[0]).toEqual(candidate);
+      });
+  });
+
   it('/webhooks/x ignores notifications other than tweets', async () => {
     const signature = 'signed-route';
     await request(app.getHttpServer())

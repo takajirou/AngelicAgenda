@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
 import {
+  extractCalendarEventDetails,
+  type CalendarEventDetails,
+} from './calendar-event-details.js';
+import {
   extractAnnouncementDates,
   type AnnouncementDate,
 } from '../tweet-filters/announcement-dates.js';
@@ -17,18 +21,12 @@ export interface CalendarEventCandidate {
   location: string;
   requiresReview: boolean;
   notes: string[];
+  details: CalendarEventDetails;
 }
 
 const japanOffset = 9 * 60 * 60 * 1000;
 const day = 24 * 60 * 60 * 1000;
 const clock = /(?:(午前|午後))?(\d{1,2})(?::(\d{2})|時(?:(\d{1,2})分|半)?)/u;
-const labels = {
-  deadline: '締切',
-  start: '開始',
-  period: '期間',
-  date: '日程',
-  manual: '日程',
-};
 
 interface ParsedPoint {
   instant: number;
@@ -47,24 +45,16 @@ export function buildCalendarEventCandidates(
 ): CalendarEventCandidate[] {
   const reference = tweet.notifiedAt ?? tweet.receivedAt;
   const dates = extractAnnouncementDates(tweet.text);
-  const title = Array.from(
-    tweet.text
-      .replace(/https?:\/\/[^\s<>「」]+/giu, '')
-      .split(/\n/u)
-      .map((line) => line.trim())
-      .find(Boolean) ?? `${tweet.authorDisplayName}の告知`,
-  )
-    .slice(0, 100)
-    .join('');
-  const location =
-    tweet.text
-      .match(/(?:会場|開催場所|場所)\s*[:：]\s*([^\n。]{1,500})/u)?.[1]
-      ?.trim() ?? '';
   const sourceDates: Array<{
     text: string;
     kind: AnnouncementDate['kind'] | 'manual';
   }> = dates.length ? dates : [{ text: '', kind: 'manual' }];
   return sourceDates.map((source) => {
+    const content = extractCalendarEventDetails(
+      tweet.text,
+      tweet.authorDisplayName,
+      source,
+    );
     let sourceText = source.text;
     const normalized = sourceText.normalize('NFKC');
     const firstEnd = tweet.text.indexOf(sourceText) + sourceText.length;
@@ -135,15 +125,16 @@ export function buildCalendarEventCandidates(
               .update(`${source.kind}\n${sourceText}`)
               .digest('hex'),
       kind: source.kind,
-      title: `${labels[source.kind]}：${title}`,
+      title: content.title,
       sourceText,
       startAt,
       endAt,
       allDay,
       timeZone: 'Asia/Tokyo',
-      location,
-      requiresReview,
-      notes: [...notes, '日本時間として登録します'],
+      location: content.location,
+      details: content.details,
+      requiresReview: requiresReview || content.details.requiresReview,
+      notes: [...content.notes, ...notes, '日本時間として登録します'],
     };
   });
 }

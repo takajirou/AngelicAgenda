@@ -12,10 +12,11 @@ struct CalendarEventCandidate: Decodable, Equatable, Identifiable, Sendable {
     let location: String
     let requiresReview: Bool
     let notes: [String]
+    var details: CalendarEventDetails? = nil
 
     var draft: CalendarEventDraft? {
         guard let startAt, let endAt else { return nil }
-        return CalendarEventDraft(candidateId: id, title: title, startAt: startAt, endAt: endAt, allDay: allDay, timeZone: timeZone, location: location)
+        return CalendarEventDraft(candidateId: id, title: title, startAt: startAt, endAt: endAt, allDay: allDay, timeZone: timeZone, location: location, details: details?.summary ?? "")
     }
 
     var scheduleText: String {
@@ -34,6 +35,15 @@ struct CalendarEventCandidate: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
+struct CalendarEventDetails: Decodable, Equatable, Sendable {
+    let eventName: String?
+    let eventType: String
+    let performers: [String]
+    let performersSource: String
+    let summary: String
+    let requiresReview: Bool
+}
+
 struct CalendarEventDraft: Codable, Equatable, Sendable {
     let candidateId: String
     var reviewed = false
@@ -43,10 +53,11 @@ struct CalendarEventDraft: Codable, Equatable, Sendable {
     var allDay: Bool
     var timeZone: String
     var location: String
+    var details = ""
 
     var isValid: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && title.count <= 200 && location.count <= 500
+            && title.count <= 200 && location.count <= 500 && details.count <= 2000
             && endAt > startAt && endAt.timeIntervalSince(startAt) <= 366 * 86_400
             && TimeZone(identifier: timeZone) != nil
     }

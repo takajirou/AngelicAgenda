@@ -5,7 +5,7 @@ import XCTest
 final class GoogleCalendarTests: XCTestCase {
     private let session = AppSession(token: "app-token", expiresAt: .distantFuture, user: AppUser(id: "user", email: "user@example.com"))
     private var draft: CalendarEventDraft {
-        CalendarEventDraft(candidateId: "manual", reviewed: true, title: "ライブ", startAt: Date(timeIntervalSince1970: 1_800_000_000), endAt: Date(timeIntervalSince1970: 1_800_003_600), allDay: false, timeZone: "Asia/Tokyo", location: "東京")
+        CalendarEventDraft(candidateId: "manual", reviewed: true, title: "ライブ", startAt: Date(timeIntervalSince1970: 1_800_000_000), endAt: Date(timeIntervalSince1970: 1_800_003_600), allDay: false, timeZone: "Asia/Tokyo", location: "東京", details: "番組名：音楽の時間 / 出演者：Novelbright")
     }
 
     func testFirstRegistrationAuthorizesThenRegistersAndLaterRegistrationReusesConnection() async {
@@ -100,6 +100,8 @@ final class GoogleCalendarTests: XCTestCase {
         XCTAssertFalse(invalid.isValid)
         invalid = draft; invalid.title = "   "
         XCTAssertFalse(invalid.isValid)
+        invalid = draft; invalid.details = String(repeating: "あ", count: 2001)
+        XCTAssertFalse(invalid.isValid)
         invalid = draft; invalid.timeZone = "Invalid/Zone"
         XCTAssertFalse(invalid.isValid)
         invalid = draft; invalid.endAt = invalid.startAt.addingTimeInterval(367 * 86_400)
@@ -135,6 +137,7 @@ final class GoogleCalendarTests: XCTestCase {
             }
             let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(data)) as? [String: Any])
             XCTAssertEqual(body["reviewed"] as? Bool, true)
+            XCTAssertEqual(body["details"] as? String, "番組名：音楽の時間 / 出演者：Novelbright")
             XCTAssertEqual(body["timeZone"] as? String, "Asia/Tokyo")
             XCTAssertNotNil(body["startAt"] as? String)
             return (200, """

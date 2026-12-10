@@ -44,6 +44,11 @@ export class RegisterCalendarEventDto {
   @IsString()
   @MaxLength(500)
   location?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  details?: string;
 }
 
 export class GoogleCalendarCallbackDto {

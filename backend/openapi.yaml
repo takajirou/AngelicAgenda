@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AngelicAgenda API
-  version: 0.3.0
+  version: 0.4.0
   description: 利用者ごとにX通知の受信・保存・取得を分離するAPI
 servers:
   - url: https://agenda-api.takajirou.app
@@ -510,7 +510,7 @@ components:
           items: { $ref: '#/components/schemas/AnnouncementDate' }
         calendarCandidates:
           type: array
-          description: 通知本文から日本時間の予定を作成。補完が必要ならrequiresReview=true。日時不明でもmanual候補を返す。
+          description: アカウント名と通知本文から予定名・出演者・番組やイベント名・会場と日本時間の日程を抽出。内容や日時の確認が必要ならrequiresReview=true。日時不明でもmanual候補を返す。
           items: { $ref: '#/components/schemas/CalendarEventCandidate' }
     AnnouncementDate:
       type: object
@@ -540,6 +540,7 @@ components:
           location,
           requiresReview,
           notes,
+          details,
         ]
       properties:
         id: { type: string, pattern: '^(?:[a-f0-9]{64}|manual)$' }
@@ -553,13 +554,54 @@ components:
         location: { type: string }
         requiresReview: { type: boolean }
         notes: { type: array, items: { type: string } }
+        details: { $ref: '#/components/schemas/CalendarEventDetails' }
+    CalendarEventDetails:
+      type: object
+      required:
+        [
+          eventName,
+          eventType,
+          performers,
+          performersSource,
+          summary,
+          requiresReview,
+        ]
+      properties:
+        eventName: { type: [string, 'null'], maxLength: 120 }
+        eventType:
+          {
+            type: string,
+            enum: [media_appearance, live_performance, event, release, other],
+          }
+        performers:
+          { type: array, maxItems: 8, items: { type: string, maxLength: 100 } }
+        performersSource:
+          {
+            type: string,
+            enum: [body, account, unknown],
+            description: bodyは本文記載、accountはアカウント名からの推定、unknownは不明,
+          }
+        summary:
+          {
+            type: string,
+            maxLength: 2000,
+            description: Google予定の説明欄へ入れる内容。登録前に修正可能,
+          }
+        requiresReview:
+          {
+            type: boolean,
+            description: 出演者の推定、名称不明、複数イベント等の確認が必要,
+          }
     CalendarEventInput:
       type: object
       required: [candidateId, reviewed, title, startAt, endAt, allDay, timeZone]
       properties:
         candidateId: { type: string, pattern: '^(?:[a-f0-9]{64}|manual)$' }
         reviewed:
-          { type: boolean, description: 補完や手入力がある候補はtrueが必須 }
+          {
+            type: boolean,
+            description: 内容の推定・未確定や日時の補完・手入力がある候補はtrueが必須,
+          }
         title: { type: string, minLength: 1, maxLength: 200 }
         startAt:
           {
@@ -576,6 +618,12 @@ components:
         allDay: { type: boolean }
         timeZone: { type: string, maxLength: 64, example: Asia/Tokyo }
         location: { type: string, maxLength: 500 }
+        details:
+          {
+            type: string,
+            maxLength: 2000,
+            description: 確認・修正した予定の内容。省略時はサーバーが抽出したsummaryを使用し、空文字なら内容を省略する。元投稿と発信元は常に保持する,
+          }
     CalendarRegistration:
       type: object
       required: [tweetId, candidateId, eventId, htmlUrl]

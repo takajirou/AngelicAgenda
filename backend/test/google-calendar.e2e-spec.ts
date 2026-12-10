@@ -39,7 +39,7 @@ describe('Google calendar API (e2e)', () => {
   const candidate = serializeTweetContent(tweet).calendarCandidates[0];
   const input = {
     candidateId: candidate.id,
-    reviewed: false,
+    reviewed: true,
     title: candidate.title,
     startAt: candidate.startAt,
     endAt: candidate.endAt,
@@ -63,19 +63,15 @@ describe('Google calendar API (e2e)', () => {
     vi.stubEnv('X_SESSION_ENCRYPTION_KEY', 'ab'.repeat(32));
     vi.stubEnv('X_SESSION_ENCRYPTION_KEY_FILE', '');
     repository = new MemoryGoogleCalendarRepository();
-    exchangeCode
-      .mockReset()
-      .mockResolvedValue({
-        accessToken: 'access',
-        refreshToken: 'refresh',
-        expiresAt: Date.now() + 3_600_000,
-      });
-    insertEvent
-      .mockReset()
-      .mockImplementation(async (_token, body) => ({
-        id: body.id,
-        htmlLink: 'https://www.google.com/calendar/event?eid=test',
-      }));
+    exchangeCode.mockReset().mockResolvedValue({
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: Date.now() + 3_600_000,
+    });
+    insertEvent.mockReset().mockImplementation(async (_token, body) => ({
+      id: body.id,
+      htmlLink: 'https://www.google.com/calendar/event?eid=test',
+    }));
     const module = await Test.createTestingModule({
       controllers: [GoogleCalendarController],
       providers: [
@@ -199,6 +195,8 @@ describe('Google calendar API (e2e)', () => {
     { ...input, title: ' ' },
     { ...input, timeZone: 'Invalid/Zone' },
     { ...input, candidateId: 'arbitrary' },
+    { ...input, details: 'a'.repeat(2001) },
+    { ...input, details: 123 },
   ])('rejects invalid registration input %j', async (invalid) => {
     await request(app.getHttpServer())
       .post('/integrations/google-calendar/tweets/123/events')
