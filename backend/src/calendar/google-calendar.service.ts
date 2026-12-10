@@ -186,7 +186,7 @@ export class GoogleCalendarService {
       end,
       location: input.location?.trim() ?? '',
       description: escape(
-        `AngelicAgendaから登録\n\n${input.details ?? candidate.details.summary}\n\n発信元：${tweet.authorDisplayName}\n元投稿：${tweet.originalUrl}\n\n元投稿の本文：\n${Array.from(tweet.text).slice(0, 5000).join('')}`,
+        `AngelicAgendaから登録\nジャンル：${candidate.details.genreLabel}\n\n${input.details ?? candidate.details.summary}\n\n発信元：${tweet.authorDisplayName}\n元投稿：${tweet.originalUrl}\n\n元投稿の本文：\n${Array.from(tweet.text).slice(0, 5000).join('')}`,
       ),
       source: { title: '元のポスト', url: tweet.originalUrl },
       extendedProperties: { private: { agendaRegistrationKey: key } },

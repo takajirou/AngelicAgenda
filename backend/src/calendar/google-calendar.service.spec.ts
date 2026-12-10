@@ -244,9 +244,12 @@ describe('GoogleCalendarService', () => {
       location: candidate.location,
     });
     expect(events.get(result.eventId)).toMatchObject({
-      summary: 'Novelbright・なとり「音楽の時間」出演',
+      summary: '音楽の時間',
       location: '東京スタジオ',
     });
+    expect(events.get(result.eventId)!.description).toContain(
+      'ジャンル：番組出演情報',
+    );
     expect(events.get(result.eventId)!.description).toContain(
       '番組名：音楽の時間',
     );
@@ -264,6 +267,9 @@ describe('GoogleCalendarService', () => {
       location: '大阪スタジオ',
     });
     expect(events.get(edited.eventId)!.location).toBe('大阪スタジオ');
+    expect(events.get(edited.eventId)!.description).toContain(
+      'ジャンル：番組出演情報',
+    );
     expect(events.get(edited.eventId)!.description).toContain(
       '確認済みの内容 &lt;追加メモ&gt;',
     );

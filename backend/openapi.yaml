@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AngelicAgenda API
-  version: 0.4.0
+  version: 0.4.1
   description: 利用者ごとにX通知の受信・保存・取得を分離するAPI
 servers:
   - url: https://agenda-api.takajirou.app
@@ -545,7 +545,11 @@ components:
       properties:
         id: { type: string, pattern: '^(?:[a-f0-9]{64}|manual)$' }
         kind: { type: string, enum: [deadline, start, period, date, manual] }
-        title: { type: string }
+        title:
+          {
+            type: string,
+            description: イベント名または番組名を優先する予定名。「日程：」などの表示用ラベルは含めない,
+          }
         sourceText: { type: string }
         startAt: { type: [string, 'null'], format: date-time }
         endAt: { type: [string, 'null'], format: date-time }
@@ -561,6 +565,7 @@ components:
         [
           eventName,
           eventType,
+          genreLabel,
           performers,
           performersSource,
           summary,
@@ -572,6 +577,11 @@ components:
           {
             type: string,
             enum: [media_appearance, live_performance, event, release, other],
+          }
+        genreLabel:
+          {
+            type: string,
+            description: ジャンルの表示名。既存の告知分類の名称を使用し、分類できない場合は未分類,
           }
         performers:
           { type: array, maxItems: 8, items: { type: string, maxLength: 100 } }

@@ -1,9 +1,11 @@
+import { tweetFilterCatalog } from '../tweet-filters/tweet-filter-categories.generated.js';
 import type { AnnouncementDate } from '../tweet-filters/announcement-dates.js';
 
 export interface CalendarEventDetails {
   eventName: string | null;
   eventType:
     'media_appearance' | 'live_performance' | 'event' | 'release' | 'other';
+  genreLabel: string;
   performers: string[];
   performersSource: 'body' | 'account' | 'unknown';
   summary: string;
@@ -20,6 +22,7 @@ interface Subject {
   line: ContentLine;
   type: CalendarEventDetails['eventType'];
   explicit: boolean;
+  quoted: boolean;
 }
 const limit = (value: string, length: number) =>
   Array.from(value).slice(0, length).join('');
@@ -30,13 +33,6 @@ const roleLabels = {
   date: '日程',
   manual: '日程',
 };
-const actions = {
-  media_appearance: '出演',
-  live_performance: 'ライブ',
-  event: '開催',
-  release: '発売・配信',
-  other: '日程',
-};
 const typeLabels = {
   media_appearance: '番組への出演・放送',
   live_performance: 'ライブ・公演',
@@ -44,6 +40,10 @@ const typeLabels = {
   release: '発売・配信',
   other: '告知',
 };
+
+const categoryTitles = new Map<string, string>(
+  tweetFilterCatalog.map((category) => [category.id, category.title]),
+);
 
 /** 原文に根拠のある名前を優先し、アカウント名による補完を本文の記載と区別する。 */
 export function extractCalendarEventDetails(
@@ -88,8 +88,12 @@ export function extractCalendarEventDetails(
       /^(番組名?|イベント名|公演名|ツアー名|作品名)\s*[:：]\s*(.+)$/u,
     );
     if (labeled) {
-      const name = cleanName(labeled[2]);
-      if (name)
+      const quoted = quotedNames(labeled[2]);
+      const names = quoted.length
+        ? quoted.map((item) => item.name)
+        : [cleanName(labeled[2])];
+      for (const name of names) {
+        if (!name) continue;
         subjects.push({
           name,
           line,
@@ -101,29 +105,32 @@ export function extractCalendarEventDetails(
                 ? 'event'
                 : 'live_performance',
           explicit: true,
+          quoted: quoted.length > 0,
         });
+      }
       continue;
     }
-    for (const match of line.text.matchAll(
-      /[「『“"]([^」』”"\n]{2,120})[」』”"]/gu,
-    )) {
+    for (const match of quotedNames(line.text)) {
       const before = line.text.slice(0, match.index);
-      const after = line.text.slice(match.index + match[0].length);
+      const after = line.text.slice(match.end);
+      const type = detectType(context);
       if (
-        /(?:新曲|楽曲|歌唱曲)\s*$/u.test(before) ||
+        (/(?:新曲|楽曲|歌唱曲)\s*$/u.test(before) && type !== 'release') ||
         /^(?:を|の)(?:披露|歌唱|演奏)/u.test(after)
       )
         continue;
       if (
-        detectType(context) === 'other' &&
+        !match.japanese &&
+        type === 'other' &&
         !/(?:チケット|先行|申込|申し込|予約)/u.test(context)
       )
         continue;
       subjects.push({
-        name: match[1].trim(),
+        name: match.name,
         line,
-        type: detectType(context),
+        type,
         explicit: false,
+        quoted: true,
       });
     }
     if (
@@ -138,11 +145,13 @@ export function extractCalendarEventDetails(
           line,
           type: detectType(context),
           explicit: false,
+          quoted: false,
         });
     }
   }
   const sorted = nearest(subjects).sort(
     (a, b) =>
+      Number(b.quoted) - Number(a.quoted) ||
       distance(a.line) - distance(b.line) ||
       Number(b.explicit) - Number(a.explicit),
   );
@@ -187,15 +196,17 @@ export function extractCalendarEventDetails(
   }
   const location = nearest(venues)[0]?.value ?? '';
   const multipleNames = new Set(subjects.map((item) => item.name)).size > 1;
+  const unclassifiedQuote = Boolean(subject?.quoted && eventType === 'other');
   const requiresReview =
-    !eventName || performersSource === 'account' || multipleNames;
-  const role =
-    source.kind === 'date' || source.kind === 'manual'
-      ? actions[eventType]
-      : roleLabels[source.kind];
-  const displaySource = performers.length ? performers.join('・') : accountName;
-  const prefix =
-    displaySource && !eventName?.includes(displaySource) ? displaySource : '';
+    !eventName ||
+    performersSource === 'account' ||
+    multipleNames ||
+    unclassifiedQuote;
+  const role = roleLabels[source.kind];
+  const genreLabel =
+    eventType === 'release'
+      ? '発売・配信'
+      : (categoryTitles.get(eventType) ?? '未分類');
   const fallback =
     lines.find(
       (line) =>
@@ -204,12 +215,7 @@ export function extractCalendarEventDetails(
         !/^(?:会場|場所|日時|日程|開催日)\s*[:：]/u.test(line.text) &&
         !/^[\d０-９]/u.test(line.text),
     )?.text ?? `${authorDisplayName}の告知`;
-  const title = limit(
-    eventName
-      ? `${prefix ? prefix : ''}「${eventName}」${role}`
-      : `${roleLabels[source.kind]}：${fallback}`,
-    200,
-  );
+  const title = limit(eventName ?? fallback, 200);
   const summary = [
     eventName
       ? `${eventType === 'media_appearance' ? '番組名' : 'イベント・作品名'}：${eventName}`
@@ -231,6 +237,9 @@ export function extractCalendarEventDetails(
     ...(multipleNames
       ? ['複数の番組・イベント名があるため、日程との対応を確認してください']
       : []),
+    ...(unclassifiedQuote
+      ? ['引用部分をイベント名として抽出しています。内容を確認してください']
+      : []),
   ];
   return {
     title,
@@ -239,12 +248,32 @@ export function extractCalendarEventDetails(
     details: {
       eventName,
       eventType,
+      genreLabel,
       performers,
       performersSource,
       summary: limit(summary, 2000),
       requiresReview,
     } satisfies CalendarEventDetails,
   };
+}
+
+function quotedNames(text: string) {
+  // 開き括弧と閉じ括弧の種類を揃え、引用内に別の括弧がある名前も保持する。
+  const pattern =
+    /「([^「」\n]{1,120})」|『([^『』\n]{1,120})』|“([^“”\n]{1,120})”|"([^"\n]{1,120})"/gu;
+  return [...text.matchAll(pattern)].flatMap((match) => {
+    const name = (match[1] ?? match[2] ?? match[3] ?? match[4]).trim();
+    return name
+      ? [
+          {
+            name,
+            index: match.index,
+            end: match.index + match[0].length,
+            japanese: Boolean(match[1] ?? match[2]),
+          },
+        ]
+      : [];
+  });
 }
 
 function cleanName(value: string): string {

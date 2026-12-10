@@ -11,12 +11,15 @@ struct CalendarEventActionsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(candidates) { candidate in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(candidate.title)
+                        Text(candidate.displayTitle)
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         Text(candidate.scheduleText)
                             .font(.subheadline)
                             .fixedSize(horizontal: false, vertical: true)
+                        Label("ジャンル：\(candidate.genreTitle)", systemImage: "tag")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         if let details = candidate.details {
                             Text(details.summary)
                                 .font(.caption)
@@ -94,12 +97,12 @@ private struct CalendarEventEditorView: View {
         self.tweet = tweet
         self.viewModel = viewModel
         self.session = session
-        _title = State(initialValue: candidate.title)
+        _title = State(initialValue: candidate.displayTitle)
         let start = candidate.startAt ?? Date()
         _start = State(initialValue: start)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: candidate.timeZone) ?? .current
-        let end = candidate.endAt ?? start.addingTimeInterval(3600)
+        let end = candidate.endAt ?? (candidate.allDay ? (calendar.date(byAdding: .day, value: 1, to: start) ?? start) : start.addingTimeInterval(3600))
         _end = State(initialValue: candidate.allDay ? (calendar.date(byAdding: .day, value: -1, to: end) ?? start) : end)
         _allDay = State(initialValue: candidate.allDay)
         _location = State(initialValue: candidate.location)
@@ -121,6 +124,8 @@ private struct CalendarEventEditorView: View {
         NavigationStack {
             Form {
                 Section("予定の内容") {
+                    Label("ジャンル：\(candidate.genreTitle)", systemImage: "tag")
+                        .foregroundStyle(.secondary)
                     TextField("タイトル", text: $title)
                     TextField("内容（出演者・番組名・イベント名など）", text: $details, axis: .vertical)
                         .lineLimit(3...10)
