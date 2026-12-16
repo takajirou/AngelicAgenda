@@ -172,9 +172,10 @@ final class TweetFilterSettingsViewModelTests: XCTestCase {
             authorHandle: "official",
             authorDisplayName: "公式アカウント",
             profileImageUrl: nil,
-            filteringEnabled: false,
-            categories: TweetFilterCategory.allCases,
-            isOverridden: false
+            filteringEnabled: true,
+            categories: [.event],
+            isOverridden: false,
+            isRecommended: true
         )
         let client = TweetFilterSettingsClientSpy(
             fetchResult: .success(
@@ -207,6 +208,7 @@ final class TweetFilterSettingsViewModelTests: XCTestCase {
         )
         XCTAssertEqual(subject.accounts.first?.categories, [.goods])
         XCTAssertEqual(subject.accounts.first?.isOverridden, true)
+        XCTAssertEqual(subject.accounts.first?.isRecommended, false)
     }
 }
 

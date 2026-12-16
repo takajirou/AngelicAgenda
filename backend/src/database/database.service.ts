@@ -166,6 +166,23 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     `);
     await client.query(tweetFilterSettingsMigrationSql);
     await client.query(`
+      CREATE TABLE IF NOT EXISTS tweet_filter_selection_history (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        user_id uuid NOT NULL,
+        author_handle varchar(15) NOT NULL,
+        filtering_enabled boolean NOT NULL,
+        categories varchar(32)[] NOT NULL,
+        require_date boolean NOT NULL,
+        selected_at timestamptz NOT NULL DEFAULT now(),
+        FOREIGN KEY (user_id, author_handle)
+          REFERENCES user_tweet_filter_account_settings(user_id, author_handle) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS tweet_filter_selection_history_recent_idx
+        ON tweet_filter_selection_history (author_handle, user_id, id DESC);
+      CREATE INDEX IF NOT EXISTS tweet_filter_account_settings_handle_idx
+        ON user_tweet_filter_account_settings (author_handle)
+    `);
+    await client.query(`
       CREATE TABLE IF NOT EXISTS google_calendar_connections (
         user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
         connection_id uuid NOT NULL UNIQUE,

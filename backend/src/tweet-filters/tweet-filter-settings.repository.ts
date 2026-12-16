@@ -1,5 +1,6 @@
 import type {
   TweetFilterAccountSource,
+  TweetFilterCategory,
   TweetFilterSettings,
 } from './tweet-filter.model.js';
 
@@ -18,6 +19,10 @@ export abstract class TweetFilterSettingsRepository {
   abstract findAccountOverrides(
     userId: string,
   ): Promise<ReadonlyMap<string, TweetFilterSettings>>;
+
+  abstract findRecommendations(
+    userId: string,
+  ): Promise<ReadonlyMap<string, TweetFilterCategory[]>>;
 
   abstract listAccounts(userId: string): Promise<TweetFilterAccountSource[]>;
 

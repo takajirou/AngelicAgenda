@@ -1,5 +1,6 @@
 import type {
   TweetFilterAccountSource,
+  TweetFilterCategory,
   TweetFilterSettings,
 } from './tweet-filter.model.js';
 import { TweetFilterSettingsRepository } from './tweet-filter-settings.repository.js';
@@ -33,6 +34,11 @@ class FakeTweetFilterSettingsRepository extends TweetFilterSettingsRepository {
     ReadonlyMap<string, TweetFilterSettings>
   > {
     return this.accountSettings;
+  }
+
+  recommendations = new Map<string, TweetFilterCategory[]>();
+  async findRecommendations() {
+    return this.recommendations;
   }
 
   async listAccounts(): Promise<TweetFilterAccountSource[]> {
@@ -122,6 +128,7 @@ describe('TweetFilterSettingsService', () => {
         filteringEnabled: false,
         categories: ['live_ticket', 'goods'],
         isOverridden: false,
+        isRecommended: false,
       },
       {
         authorHandle: 'goods_account',
@@ -131,6 +138,7 @@ describe('TweetFilterSettingsService', () => {
         filteringEnabled: true,
         categories: ['goods'],
         isOverridden: true,
+        isRecommended: false,
       },
     ]);
   });

@@ -23,6 +23,7 @@ struct TweetFilterAccountSettings: Codable, Equatable, Identifiable, Sendable {
     var filteringEnabled: Bool
     var categories: [TweetFilterCategory]
     var isOverridden: Bool
+    var isRecommended = false
     var requireDate = true
 
     var id: String { authorHandle }
@@ -61,6 +62,7 @@ extension TweetFilterAccountSettings {
         profileImageUrl = try container.decodeIfPresent(URL.self, forKey: .profileImageUrl)
         filteringEnabled = try container.decode(Bool.self, forKey: .filteringEnabled)
         categories = try container.decode([TweetFilterCategory].self, forKey: .categories)
+        isRecommended = try container.decodeIfPresent(Bool.self, forKey: .isRecommended) ?? false
         isOverridden = try container.decode(Bool.self, forKey: .isOverridden)
         requireDate = try container.decodeIfPresent(Bool.self, forKey: .requireDate) ?? true
     }

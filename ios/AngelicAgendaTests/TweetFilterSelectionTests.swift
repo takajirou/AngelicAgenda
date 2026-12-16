@@ -35,6 +35,7 @@ final class TweetFilterSelectionTests: XCTestCase {
             #"{"authorHandle":"official","authorDisplayName":"公式","filteringEnabled":true,"categories":["goods"],"isOverridden":true}"#.utf8
         ))
         XCTAssertTrue(account.requireDate)
+        XCTAssertFalse(account.isRecommended)
     }
 
     func testNewCategoriesAndUndatedSettingRoundTrip() throws {

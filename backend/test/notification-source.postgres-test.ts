@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../src/database/database.service.js';
 import { PostgresTweetContentRepository } from '../src/tweets/postgres-tweet-content.repository.js';
 import { PostgresTweetFilterSettingsRepository } from '../src/tweet-filters/postgres-tweet-filter-settings.repository.js';
+import { TweetFilterSettingsService } from '../src/tweet-filters/tweet-filter-settings.service.js';
 import { notificationSourceFixtures } from './notification-source.fixtures.js';
 
 describe('confirmed notification source accounts (PostgreSQL)', () => {
@@ -172,6 +173,129 @@ describe('confirmed notification source accounts (PostgreSQL)', () => {
         categories: ['goods'],
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('applies shared majorities to a new viewer and prioritizes personal overrides', async () => {
+    const handle = 'r' + randomUUID().slice(0, 8);
+    const service = new TweetFilterSettingsService(settings);
+    const voters = [userId, randomUUID(), randomUUID()];
+    for (const id of voters.slice(1)) {
+      await database.query(
+        `INSERT INTO app_users (id, email, password_salt, password_hash)
+         VALUES ($1, $2, 'test', 'test')`,
+        [id, `${id}@example.com`],
+      );
+    }
+    for (const id of voters)
+      await tweets.saveSourceAccount(id, handle, '公式', new Date());
+    const vote = {
+      filteringEnabled: true,
+      requireDate: true,
+      categories: ['event', 'media_appearance'] as const,
+    };
+    // 既存の個別設定も1人分として扱う。
+    await database.query(
+      `INSERT INTO user_tweet_filter_account_settings (user_id, author_handle, filtering_enabled, categories)
+       VALUES ($1, $2, true, $3)`,
+      [voters[0], handle, vote.categories],
+    );
+    await settings.saveAccount(voters[1], handle, {
+      ...vote,
+      categories: [...vote.categories],
+    });
+    expect(await settings.findRecommendations(voters[0])).toEqual(new Map());
+
+    const goods = { filteringEnabled: true, categories: ['goods'] as const };
+    for (let n = 0; n < 22; n++) {
+      await settings.saveAccount(voters[2], handle, {
+        ...goods,
+        categories: [...goods.categories],
+        requireDate: n % 2 === 0,
+      });
+    }
+    const logCount = async (id: string) =>
+      (
+        await database.query<{ count: number }>(
+          'SELECT count(*)::int AS count FROM tweet_filter_selection_history WHERE user_id = $1 AND author_handle = $2',
+          [id, handle],
+        )
+      ).rows[0].count;
+    expect(await logCount(voters[2])).toBe(20);
+    await Promise.all(
+      [vote.categories, [...vote.categories].reverse()].map((categories) =>
+        settings.saveAccount(voters[1], handle, {
+          ...vote,
+          categories: [...categories],
+        }),
+      ),
+    );
+    expect(await logCount(voters[1])).toBe(1);
+
+    expect(await settings.findRecommendations(otherUserId)).toEqual(new Map());
+    await tweets.saveSourceAccount(otherUserId, handle, '公式', new Date());
+    const recommended = {
+      filteringEnabled: true,
+      requireDate: false,
+      categories: [...vote.categories],
+    };
+    expect((await service.listAccounts(otherUserId))[0]).toMatchObject({
+      ...recommended,
+      isOverridden: false,
+      isRecommended: true,
+    });
+    expect(
+      (await service.getRuleSet(otherUserId)).accountOverrides.get(handle),
+    ).toEqual(recommended);
+    expect(
+      await service.findEffective(otherUserId, handle.toUpperCase()),
+    ).toEqual(recommended);
+    expect(await logCount(otherUserId)).toBe(0);
+
+    const manual = {
+      filteringEnabled: false,
+      requireDate: true,
+      categories: ['event'] as const,
+    };
+    await settings.saveAccount(otherUserId, handle, {
+      ...manual,
+      categories: [...manual.categories],
+    });
+    expect(
+      (await service.getRuleSet(otherUserId)).accountOverrides.get(handle),
+    ).toEqual(manual);
+    expect((await service.listAccounts(otherUserId))[0]).toMatchObject({
+      isOverridden: true,
+      isRecommended: false,
+    });
+    // 4人中2人の支持は過半数に届かない。「すべてのポスト」も分母に含む。
+    expect(await settings.findRecommendations(otherUserId)).toEqual(new Map());
+    await settings.deleteAccount(otherUserId, handle);
+    expect(await logCount(otherUserId)).toBe(0);
+    expect(await service.findEffective(otherUserId, handle)).toEqual(
+      recommended,
+    );
+
+    // 本人の2回の選択が割れたとき、両方に含まれる種類だけがその人の票になる。
+    await settings.saveAccount(voters[1], handle, {
+      filteringEnabled: true,
+      categories: ['event'],
+    });
+    expect(
+      (await settings.findRecommendations(otherUserId)).get(handle),
+    ).toEqual(['event']);
+    await settings.saveAccount(voters[1], handle, {
+      ...vote,
+      categories: [...vote.categories],
+    });
+    expect(
+      (await settings.findRecommendations(otherUserId)).get(handle),
+    ).toEqual(vote.categories);
+
+    await database.query('DELETE FROM app_users WHERE id = $1', [voters[1]]);
+    expect(await logCount(voters[1])).toBe(0);
+    expect(
+      (await service.getRuleSet(otherUserId)).accountOverrides.has(handle),
+    ).toBe(false);
   });
 
   it('round-trips new categories and independent date flags for defaults and account overrides', async () => {

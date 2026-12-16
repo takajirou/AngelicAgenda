@@ -118,6 +118,7 @@ final class TweetFilterSettingsViewModel: ObservableObject {
             accounts[index].categories = saved.categories
             accounts[index].requireDate = saved.requireDate
             accounts[index].isOverridden = true
+            accounts[index].isRecommended = false
             return true
         } catch {
             errorMessage = Self.message(for: error)

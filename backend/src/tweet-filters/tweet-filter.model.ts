@@ -23,6 +23,7 @@ export interface TweetFilterAccountSettings extends TweetFilterSettings {
   authorDisplayName: string;
   profileImageUrl: string | null;
   isOverridden: boolean;
+  isRecommended: boolean;
 }
 
 export interface TweetFilterRuleSet {

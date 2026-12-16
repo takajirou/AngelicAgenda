@@ -89,7 +89,7 @@ struct TweetAccountTabs: View {
             filterMenu(for: account)
                 .disabled(isUpdating)
                 .accessibilityLabel("\(account.authorDisplayName)の絞り込み")
-                .accessibilityValue(account.summary)
+                .accessibilityValue(account.isRecommended ? "おすすめ・\(account.summary)" : account.summary)
                 .accessibilityIdentifier("account-filter-\(account.authorHandle.lowercased())")
         }
         .padding(.bottom, 10)
@@ -98,7 +98,7 @@ struct TweetAccountTabs: View {
 
     private func filterMenu(for account: TweetFilterAccountSettings) -> some View {
         Menu {
-            Section("\(account.authorDisplayName)の絞り込み") {
+            Section(account.isRecommended ? "おすすめ・\(account.summary)" : "\(account.authorDisplayName)の絞り込み") {
                 Button("すべてのポスト") {
                     onFilter(account, TweetFilterSettings(
                         filteringEnabled: false, categories: account.categories, requireDate: account.requireDate
