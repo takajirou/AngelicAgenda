@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AngelicAgenda API
-  version: 0.4.1
+  version: 0.5.0
   description: 利用者ごとにX通知の受信・保存・取得を分離するAPI
 servers:
   - url: https://agenda-api.takajirou.app
@@ -157,7 +157,7 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         '200':
-          description: 確認済み通知元と有効な設定。RT先のみの作者や確認不能な候補は含めない。個別設定がなければ既定設定を含む
+          description: 確認済み通知元と有効な設定。RT先のみの作者や確認不能な候補は含めない。個別設定がなければ発信元のおすすめを適用し、おすすめがなければ全体の既定設定を返す。日付条件は本人の設定を使う。
           content:
             application/json:
               schema:
@@ -173,7 +173,7 @@ paths:
         schema: { type: string, pattern: '^[A-Za-z0-9_]{1,15}$' }
     put:
       summary: 発信元アカウントの個別絞り込み設定を保存
-      description: 本人の直接通知を確認済みのアカウントのみ設定できる。
+      description: 本人の直接通知を確認済みのアカウントのみ設定できる。手動選択を直近20件まで保存し、発信元別のおすすめを集計する。
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -190,7 +190,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      summary: 発信元アカウントの個別設定を削除して既定設定へ戻す
+      summary: 発信元アカウントの個別設定と選択履歴を削除し、おすすめまたは全体の既定設定へ戻す
       security: [{ bearerAuth: [] }]
       responses:
         '204': { description: 個別設定を削除 }
@@ -423,6 +423,7 @@ components:
           filteringEnabled,
           categories,
           isOverridden,
+          isRecommended,
         ]
       properties:
         authorHandle: { type: string, pattern: '^[a-z0-9_]{1,15}$' }
@@ -475,6 +476,7 @@ components:
                 activity_update,
               ]
         isOverridden: { type: boolean }
+        isRecommended: { type: boolean, description: 発信元の集計から得たおすすめを適用中 }
     TweetContent:
       type: object
       additionalProperties: false

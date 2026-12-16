@@ -12,7 +12,7 @@ struct TweetFilterSettingsView: View {
                 Section {
                     Toggle("絞り込みを有効にする", isOn: $viewModel.filteringEnabled)
                 } footer: {
-                    Text("アカウント別の設定がない発信元には、この設定を使います。")
+                    Text("個別設定とおすすめがない発信元には、この設定を使います。おすすめを使う場合も、日付の条件はここで選べます。")
                 }
 
                 Section {
@@ -135,7 +135,7 @@ struct TweetFilterAccountSettingsView: View {
                 TweetFilterAccountRow(account: account)
                 Toggle("このアカウントを絞り込む", isOn: $filteringEnabled)
             } footer: {
-                Text("有効の場合は、選んだ種類のいずれかに当てはまる告知を表示します。無効の場合は、受信したすべてのポストを表示します。")
+                Text("選んだ種類のいずれかに一致する告知を表示します。保存した選択は、この発信元を見る利用者向けのおすすめの集計に使います。")
             }
 
             Section {
@@ -161,7 +161,7 @@ struct TweetFilterAccountSettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("このアカウントの個別設定を削除し、全体の既定設定を使います。")
+                    Text("この発信元の個別設定と選択履歴を削除します。おすすめがあれば適用し、それ以外は全体の既定設定を使います。")
                 }
             }
         }
@@ -226,6 +226,7 @@ private struct TweetFilterAccountRow: View {
     }
 
     private var summary: String {
+        if account.isRecommended { return "おすすめ・" + account.summary }
         guard account.filteringEnabled else {
             return account.isOverridden ? "個別設定・すべて表示" : "既定の設定を使用"
         }

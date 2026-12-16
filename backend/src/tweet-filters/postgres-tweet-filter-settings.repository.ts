@@ -104,6 +104,53 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     );
   }
 
+  async findRecommendations(
+    userId: string,
+  ): Promise<ReadonlyMap<string, TweetFilterCategory[]>> {
+    // 変更回数の多い人に偏らないよう、まず本人の履歴内、次に利用者間で過半数を取る。
+    const result = await this.database.query<{
+      author_handle: string;
+      category: TweetFilterCategory;
+    }>(
+      `WITH samples AS (
+         SELECT saved.author_handle, saved.user_id,
+           coalesce(history.filtering_enabled, saved.filtering_enabled) AS enabled,
+           coalesce(history.categories, saved.categories) AS categories,
+           count(*) OVER (PARTITION BY saved.author_handle, saved.user_id) AS sample_count
+         FROM user_tweet_source_accounts viewer
+         JOIN user_tweet_filter_account_settings saved USING (author_handle)
+         JOIN user_tweet_source_accounts voter
+           ON voter.user_id = saved.user_id AND voter.author_handle = saved.author_handle
+         LEFT JOIN tweet_filter_selection_history history
+           ON history.user_id = saved.user_id AND history.author_handle = saved.author_handle
+         WHERE viewer.user_id = $1 AND viewer.direct_notification_confirmed
+           AND voter.direct_notification_confirmed
+       ), audience AS (
+         SELECT author_handle, count(DISTINCT user_id) AS voters
+         FROM samples GROUP BY author_handle HAVING count(DISTINCT user_id) >= 3
+       ), votes AS (
+         SELECT author_handle, user_id, category
+         FROM samples CROSS JOIN LATERAL unnest(categories) AS item(category)
+         WHERE enabled
+         GROUP BY author_handle, user_id, category, sample_count
+         HAVING count(*) * 2 > sample_count
+       )
+       SELECT author_handle, category
+       FROM votes JOIN audience USING (author_handle)
+       GROUP BY author_handle, category, voters
+       HAVING count(*) * 2 > voters
+       ORDER BY author_handle, count(*) DESC, category`,
+      [userId],
+    );
+    const recommendations = new Map<string, TweetFilterCategory[]>();
+    for (const { author_handle, category } of result.rows) {
+      const categories = recommendations.get(author_handle);
+      if (categories) categories.push(category);
+      else recommendations.set(author_handle, [category]);
+    }
+    return recommendations;
+  }
+
   async listAccounts(userId: string): Promise<TweetFilterAccountSource[]> {
     const result = await this.database.query<TweetFilterAccountSourceRow>(
       `SELECT account.author_handle,
@@ -149,33 +196,66 @@ export class PostgresTweetFilterSettingsRepository extends TweetFilterSettingsRe
     authorHandle: string,
     settings: TweetFilterSettings,
   ): Promise<TweetFilterSettings> {
-    const result = await this.database.query<TweetFilterSettingsRow>(
-      `INSERT INTO user_tweet_filter_account_settings (
-         user_id, author_handle, filtering_enabled, categories, require_date, updated_at
-       ) SELECT $1::uuid, $2::varchar, $3::boolean, $4::varchar[], $5::boolean, now()
-         FROM user_tweet_source_accounts account
-         WHERE account.user_id = $1 AND account.author_handle = $2
-           AND account.direct_notification_confirmed
-       ON CONFLICT (user_id, author_handle) DO UPDATE SET
-         filtering_enabled = EXCLUDED.filtering_enabled,
-         categories = EXCLUDED.categories,
-         require_date = EXCLUDED.require_date,
-         updated_at = now()
-       RETURNING filtering_enabled, require_date, categories`,
-      [
-        userId,
-        authorHandle,
-        settings.filteringEnabled,
-        settings.categories,
-        settings.requireDate ?? true,
-      ],
-    );
-    const saved = result.rows[0];
-    if (!saved)
-      throw new NotFoundException(
-        'Account has no confirmed direct notification',
+    return this.database.transaction(async (client) => {
+      const result = await client.query<TweetFilterSettingsRow>(
+        `INSERT INTO user_tweet_filter_account_settings (
+           user_id, author_handle, filtering_enabled, categories, require_date, updated_at
+         ) SELECT $1::uuid, $2::varchar, $3::boolean, $4::varchar[], $5::boolean, now()
+           FROM user_tweet_source_accounts account
+           WHERE account.user_id = $1 AND account.author_handle = $2
+             AND account.direct_notification_confirmed
+         ON CONFLICT (user_id, author_handle) DO UPDATE SET
+           filtering_enabled = EXCLUDED.filtering_enabled,
+           categories = EXCLUDED.categories,
+           require_date = EXCLUDED.require_date,
+           updated_at = now()
+         RETURNING filtering_enabled, require_date, categories`,
+        [
+          userId,
+          authorHandle,
+          settings.filteringEnabled,
+          settings.categories,
+          settings.requireDate ?? true,
+        ],
       );
-    return this.mapRow(saved);
+      const saved = result.rows[0];
+      if (!saved)
+        throw new NotFoundException(
+          'Account has no confirmed direct notification',
+        );
+      // 同じ個別設定の更新は上のUPSERTが直列化する。通信の再試行や選択順の違いは重複計上しない。
+      const inserted = await client.query(
+        `INSERT INTO tweet_filter_selection_history
+           (user_id, author_handle, filtering_enabled, categories, require_date)
+         SELECT $1::uuid, $2::varchar, $3::boolean, $4::varchar[], $5::boolean
+         WHERE NOT EXISTS (
+           SELECT 1 FROM (
+             SELECT filtering_enabled, categories, require_date
+             FROM tweet_filter_selection_history
+             WHERE user_id = $1 AND author_handle = $2 ORDER BY id DESC LIMIT 1
+           ) previous
+           WHERE filtering_enabled = $3 AND require_date = $5
+             AND categories @> $4::varchar[] AND categories <@ $4::varchar[]
+         )`,
+        [
+          userId,
+          authorHandle,
+          saved.filtering_enabled,
+          saved.categories,
+          saved.require_date,
+        ],
+      );
+      if (inserted.rowCount) {
+        await client.query(
+          `DELETE FROM tweet_filter_selection_history WHERE id IN (
+             SELECT id FROM tweet_filter_selection_history
+             WHERE user_id = $1 AND author_handle = $2 ORDER BY id DESC OFFSET 20
+           )`,
+          [userId, authorHandle],
+        );
+      }
+      return this.mapRow(saved);
+    });
   }
 
   async deleteAccount(userId: string, authorHandle: string): Promise<void> {

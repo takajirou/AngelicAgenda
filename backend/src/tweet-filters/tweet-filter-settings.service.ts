@@ -3,6 +3,7 @@ import type { UpdateTweetFilterSettingsDto } from './tweet-filter-settings.dto.j
 import {
   tweetFilterCategories,
   type TweetFilterAccountSettings,
+  type TweetFilterCategory,
   type TweetFilterRuleSet,
   type TweetFilterSettings,
 } from './tweet-filter.model.js';
@@ -23,43 +24,74 @@ export class TweetFilterSettingsService {
     const normalizedHandle = authorHandle
       ? this.normalizeAuthorHandle(authorHandle)
       : null;
-    if (normalizedHandle) {
-      const accountSettings = await this.repository.findAccount(
-        userId,
-        normalizedHandle,
-      );
-      if (accountSettings) return accountSettings;
-    }
-    return this.repository.find(userId);
+    if (!normalizedHandle) return this.repository.find(userId);
+    const override = await this.repository.findAccount(
+      userId,
+      normalizedHandle,
+    );
+    if (override) return override;
+    const [fallback, recommendations] = await Promise.all([
+      this.repository.find(userId),
+      this.repository.findRecommendations(userId),
+    ]);
+    const categories = recommendations.get(normalizedHandle);
+    return categories
+      ? this.recommendedSettings(categories, fallback ?? this.defaultSettings())
+      : fallback;
   }
 
   async getRuleSet(userId: string): Promise<TweetFilterRuleSet> {
-    const [defaultSettings, accountOverrides] = await Promise.all([
+    const [defaultSettings, overrides, recommendations] = await Promise.all([
       this.get(userId),
       this.repository.findAccountOverrides(userId),
+      this.repository.findRecommendations(userId),
     ]);
+    const accountOverrides = new Map(overrides);
+    for (const [handle, categories] of recommendations) {
+      if (!accountOverrides.has(handle)) {
+        accountOverrides.set(
+          handle,
+          this.recommendedSettings(categories, defaultSettings),
+        );
+      }
+    }
     return { defaultSettings, accountOverrides };
   }
 
   async listAccounts(userId: string): Promise<TweetFilterAccountSettings[]> {
-    const [defaultSettings, accounts] = await Promise.all([
+    const [fallback, accounts, recommendations] = await Promise.all([
       this.get(userId),
       this.repository.listAccounts(userId),
+      this.repository.findRecommendations(userId),
     ]);
-    return accounts.map((account) => ({
-      authorHandle: account.authorHandle,
-      authorDisplayName: account.authorDisplayName,
-      profileImageUrl: account.profileImageUrl,
-      filteringEnabled:
-        account.settings?.filteringEnabled ?? defaultSettings.filteringEnabled,
-      requireDate: account.settings
-        ? (account.settings.requireDate ?? true)
-        : (defaultSettings.requireDate ?? true),
-      categories: [
-        ...(account.settings?.categories ?? defaultSettings.categories),
-      ],
-      isOverridden: account.settings !== null,
-    }));
+    return accounts.map((account) => {
+      const categories = recommendations.get(account.authorHandle);
+      const settings =
+        account.settings ??
+        (categories
+          ? this.recommendedSettings(categories, fallback)
+          : fallback);
+      return {
+        authorHandle: account.authorHandle,
+        authorDisplayName: account.authorDisplayName,
+        profileImageUrl: account.profileImageUrl,
+        ...settings,
+        requireDate: settings.requireDate ?? true,
+        isOverridden: account.settings !== null,
+        isRecommended: account.settings === null && categories !== undefined,
+      };
+    });
+  }
+
+  private recommendedSettings(
+    categories: TweetFilterCategory[],
+    fallback: TweetFilterSettings,
+  ): TweetFilterSettings {
+    return {
+      filteringEnabled: true,
+      categories,
+      requireDate: fallback.requireDate ?? true,
+    };
   }
 
   save(

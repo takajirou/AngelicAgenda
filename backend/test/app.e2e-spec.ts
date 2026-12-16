@@ -39,6 +39,7 @@ describe('AppController (e2e)', () => {
   const saveFilterSettings = vi.fn();
   const findAccountFilterSettings = vi.fn();
   const findAccountFilterOverrides = vi.fn();
+  const findRecommendations = vi.fn();
   const listFilterAccounts = vi.fn();
   const saveAccountFilterSettings = vi.fn();
   const deleteAccountFilterSettings = vi.fn();
@@ -96,6 +97,7 @@ describe('AppController (e2e)', () => {
         save: saveFilterSettings,
         findAccount: findAccountFilterSettings,
         findAccountOverrides: findAccountFilterOverrides,
+        findRecommendations,
         listAccounts: listFilterAccounts,
         saveAccount: saveAccountFilterSettings,
         deleteAccount: deleteAccountFilterSettings,
@@ -117,6 +119,7 @@ describe('AppController (e2e)', () => {
     saveFilterSettings.mockReset();
     findAccountFilterSettings.mockReset();
     findAccountFilterOverrides.mockReset();
+    findRecommendations.mockReset().mockResolvedValue(new Map());
     listFilterAccounts.mockReset();
     saveAccountFilterSettings.mockReset();
     deleteAccountFilterSettings.mockReset();
@@ -448,6 +451,60 @@ describe('AppController (e2e)', () => {
     expect(saveTweet).toHaveBeenCalledTimes(3);
   });
 
+  it('applies a source recommendation to the feed on the first visit without saving a preference', async () => {
+    findRecommendations.mockResolvedValue(
+      new Map([['official', ['media_appearance']]]),
+    );
+    listFilterAccounts.mockResolvedValue([
+      {
+        authorHandle: 'official',
+        authorDisplayName: '公式',
+        profileImageUrl: null,
+        settings: null,
+      },
+    ]);
+    for (const [handle, tweetId, text] of [
+      ['official', '701', 'テレビ番組出演が決定しました'],
+      ['official', '702', 'グッズの予約販売を開始しました'],
+      ['another', '703', 'グッズの予約販売を開始しました'],
+    ]) {
+      await request(app.getHttpServer())
+        .post(`/webhooks/x/${user.id}/signed-route`)
+        .send({
+          title: '公式',
+          body: text,
+          data: { type: 'tweet', uri: `/${handle}/status/${tweetId}` },
+        })
+        .expect(200);
+    }
+    findLatestTweets.mockResolvedValue(
+      saveTweet.mock.calls.map((call) => call[1]),
+    );
+    await request(app.getHttpServer())
+      .get('/tweet-filter-settings/accounts')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body[0]).toMatchObject({
+          categories: ['media_appearance'],
+          isRecommended: true,
+          isOverridden: false,
+          requireDate: false,
+        }),
+      );
+    await request(app.getHttpServer())
+      .get('/tweets')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body.map((tweet: TweetContent) => tweet.tweetId)).toEqual([
+          '701',
+          '703',
+        ]),
+      );
+    expect(saveAccountFilterSettings).not.toHaveBeenCalled();
+  });
+
   it('/tweet-filter-settings rejects unsupported categories', () =>
     request(app.getHttpServer())
       .put('/tweet-filter-settings')
@@ -579,6 +636,7 @@ describe('AppController (e2e)', () => {
           requireDate: false,
           categories: tweetFilterCategories,
           isOverridden: false,
+          isRecommended: false,
         },
       ]);
 
